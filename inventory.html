@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sim Lab - Inventory</title>
-<meta name="build" content="2026-11-30-inventory">
+<meta name="build" content="2026-11-30-invedit">
 <style>
   :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
           --fg:#fff; --muted:#8fb3cc; --warm:#e0b36a; --low:#ff9e9e;
@@ -83,6 +83,29 @@
   .adj button:hover { color:var(--fg); border-color:var(--muted); }
   .empty { color:var(--muted); font-style:italic; padding:16px 8px; }
   mark { background:rgba(224,179,106,.35); color:#fff; border-radius:2px; }
+  tr.ed > td { background:rgba(74,143,208,.08); padding:14px 10px; }
+  .edgrid { display:grid; gap:10px 14px;
+            grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); }
+  .edf { display:block; }
+  .edf span { display:block; font-size:12px; font-weight:600;
+              color:var(--muted); margin-bottom:3px; }
+  .edf input, .edf select { width:100%; padding:8px; border-radius:5px;
+      border:1px solid var(--line); background:#0b1a29; color:var(--fg);
+      font-size:14px; font-family:inherit; }
+  .edf input:focus, .edf select:focus { outline:none; border-color:#4a8fd0; }
+  .edf select:disabled { color:var(--muted); }
+  .edacts { display:flex; gap:8px; align-items:center; margin-top:12px;
+            flex-wrap:wrap; }
+  .edacts .btn { padding:7px 15px; border-radius:6px; cursor:pointer;
+      border:1px solid var(--line); background:transparent; color:var(--muted);
+      font-weight:600; font-size:14px; font-family:inherit; }
+  .edacts .btn:hover { color:var(--fg); border-color:var(--muted); }
+  .edacts .btn.go { background:#2d6cb5; border-color:#2d6cb5; color:#fff; }
+  .edacts .btn.bad { color:var(--low); border-color:rgba(255,158,158,.45);
+                     margin-left:auto; }
+  .edacts #ed_msg { font-size:13px; color:var(--muted); }
+  #foot code { background:rgba(255,255,255,.08); padding:1px 5px;
+               border-radius:3px; }
   #foot { color:var(--muted); font-size:12px; padding:0 16px 30px;
           max-width:1200px; }
   @media (max-width:640px) {
@@ -114,6 +137,7 @@
     <button class="chip" data-f="noroom">No room set</button>
     <button class="chip" data-f="grpRoom">Group by room</button>
     <button class="chip" data-f="grpSpot">Group by shelf</button>
+    <span id="addWrap"></span>
   </div>
   <p id="count"></p>
 </div>
@@ -125,7 +149,7 @@
 import { initializeApp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { initializeFirestore, persistentLocalCache, collection, doc,
-         onSnapshot, updateDoc, getDoc }
+         onSnapshot, updateDoc, getDoc, addDoc, deleteDoc, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -146,6 +170,10 @@ const esc = t => String(t == null ? "" : t)
 
 let inventory = [], spots = [], rooms = [], plan = null, user = null;
 let query = "", filters = new Set(), group = "room";
+/* The row being edited, and the values typed into it so far. Held outside
+   the drawing so a snapshot arriving from somebody else's tablet cannot
+   wipe half-typed changes. "new" means a row that has not been saved yet. */
+let editing = null, draft = null;
 
 const itemLow = it => !!it.par && (it.qty || 0) <= it.par;
 const spotOf  = sid => spots.find(s => s.id === sid) || null;
@@ -181,7 +209,36 @@ getDoc(doc(db,"settings","floorplan"))
 
 function fail(what, e) {
   console.error(what, e);
+  // The one that actually happens: a collection whose rule was never
+  // published. Saying so beats repeating Firebase's wording.
+  if (/permission/i.test(e.message || "") && what === "spots") {
+    $("foot").innerHTML = "<b>Storage spots are not switched on yet.</b> " +
+      "Firebase is refusing to read them because the rule for the " +
+      "<code>spots</code> collection has not been published. Paste " +
+      "firestore-rules.txt into the Firebase console → Firestore " +
+      "Database → Rules → Publish. Everything else on this page " +
+      "works without it.";
+    return;
+  }
   $("foot").textContent = "Could not load " + what + ": " + e.message;
+}
+
+/* Every room something could be kept in: the bookable ones, plus the store
+   rooms that are on the floor plan but never booked -- which is where most
+   of the equipment actually lives. */
+function roomChoices() {
+  const out = rooms.map(r => ({ id: r.id, label: (r.label || r.id) +
+                                (r.roomName ? " \u00b7 " + r.roomName : "") }));
+  const have = new Set(rooms.map(r => r.id));
+  const boxes = new Set(rooms.filter(r => r.geom)
+    .map(r => [r.geom.x1, r.geom.y1, r.geom.x2, r.geom.y2].join("|")));
+  if (plan) for (const pr of plan.rooms) {
+    if (have.has(pr.id)) continue;
+    if (boxes.has([pr.x1, pr.y1, pr.x2, pr.y2].join("|"))) continue;
+    out.push({ id: pr.id, label: pr.id + (pr.name ? " \u00b7 " + pr.name : "") });
+  }
+  return out.sort((a,b) => a.label.localeCompare(b.label, undefined,
+                                                 { numeric:true }));
 }
 
 /* ---------- sign in ---------- */
@@ -256,13 +313,28 @@ function draw() {
     c.className = "chip" + (on ? " on" : "");
   });
 
+  $("addWrap").innerHTML = user && editing !== "new"
+    ? "<button class='chip' id='addItem'>+ Add an item</button>" : "";
+  const adder = document.getElementById("addItem");
+  if (adder) adder.onclick = startNew;
+
+  // A brand new row has no group to sit in, so it gets its own at the top.
+  const newRow = editing === "new"
+    ? "<section class='grp'><div class='grphead'><h2>New item</h2>" +
+      "<span class='sub'>not saved yet</span></div>" +
+      "<table>" + editorRow(4) + "</table></section>"
+    : "";
+
   if (!inventory.length) {
-    $("list").innerHTML = "<p class='empty'>Nothing in the inventory yet. " +
-      "Add items in Settings, under Equipment inventory.</p>";
+    $("list").innerHTML = newRow || "<p class='empty'>Nothing in the " +
+      "inventory yet." + (user ? " Use \u201c+ Add an item\u201d above."
+      : " Items are added by staff.") + "</p>";
+    wireRows();
     return;
   }
   if (!hits.length) {
-    $("list").innerHTML = "<p class='empty'>Nothing matches that.</p>";
+    $("list").innerHTML = newRow + "<p class='empty'>Nothing matches that.</p>";
+    wireRows();
     return;
   }
 
@@ -285,7 +357,7 @@ function draw() {
     return an.localeCompare(bn, undefined, { numeric:true });
   });
 
-  $("list").innerHTML = keys.map(k => {
+  $("list").innerHTML = newRow + keys.map(k => {
     const L = label(k), rows = bag.get(k);
     const lowN = rows.filter(itemLow).length;
     return "<section class='grp'><div class='grphead'>" +
@@ -328,11 +400,13 @@ function label(key) {
 }
 
 function tableFor(rows) {
+  const cols = user ? 4 : 3;
   return "<table><tr>" +
     "<th>Item</th><th class='hideSmall'>Where exactly</th>" +
     "<th style='text-align:right'>On hand</th>" +
     (user ? "<th></th>" : "") + "</tr>" +
     rows.map(it => {
+      if (editing === it.id) return editorRow(cols);
       const sp = spotOf(it.spotId);
       const place = [it.where, !sp && it.room ? "not on a shelf" : ""]
                     .filter(Boolean).join(" · ");
@@ -349,10 +423,120 @@ function tableFor(rows) {
           ? "<td><span class='adj'>" +
             "<button data-dec='" + esc(it.id) + "' title='One fewer'>−</button>" +
             "<button data-inc='" + esc(it.id) + "' title='One more'>+</button>" +
+            "<button data-edit='" + esc(it.id) + "' title='Change, move or " +
+              "remove'>✎</button>" +
             "</span></td>"
           : "") +
       "</tr>";
     }).join("") + "</table>";
+}
+
+/* ---- adding, changing, moving, removing ----------------------------
+   All of it on this page, because walking to Settings to correct a count
+   is how counts stop being corrected. Signed out, none of this is drawn:
+   the page is a list you can read and search, nothing more. */
+function startEdit(id) {
+  const it = inventory.find(x => x.id === id);
+  if (!it) return;
+  editing = id;
+  draft = { name: it.name || "", qty: it.qty || 0, par: it.par || 0,
+            room: it.room || "", spotId: it.spotId || "",
+            where: it.where || "", notes: it.notes || "" };
+  draw();
+}
+function startNew() {
+  editing = "new";
+  draft = { name: "", qty: 1, par: 0, room: "", spotId: "", where: "",
+            notes: "" };
+  draw();
+  const f = document.querySelector(".ed input[data-k='name']");
+  if (f) f.focus();
+}
+function stopEdit() { editing = null; draft = null; draw(); }
+
+function editorRow(cols) {
+  const choices = roomChoices();
+  const mine = spots.filter(sp => sp.roomId === draft.room)
+                    .sort((a,b) => (a.name||"").localeCompare(b.name||""));
+  const f = (k, label, extra) =>
+    "<label class='edf'><span>" + label + "</span>" +
+    "<input data-k='" + k + "' " + (extra||"") + " value='" +
+    esc(draft[k]) + "'></label>";
+  return "<tr class='ed'><td colspan='" + cols + "'>" +
+    "<div class='edgrid'>" +
+      f("name", "Item") +
+      f("qty", "On hand", "type='number' min='0'") +
+      f("par", "Reorder at", "type='number' min='0'") +
+      "<label class='edf'><span>Room</span><select data-k='room'>" +
+        "<option value=''>\u2014 no room \u2014</option>" +
+        choices.map(c => "<option value='" + esc(c.id) + "'" +
+          (draft.room === c.id ? " selected" : "") + ">" + esc(c.label) +
+          "</option>").join("") + "</select></label>" +
+      "<label class='edf'><span>On what</span><select data-k='spotId'" +
+        (mine.length ? "" : " disabled") + ">" +
+        "<option value=''>" + (!draft.room ? "pick a room first"
+          : mine.length ? "\u2014 not on a shelf \u2014"
+          : "none pinned in that room") + "</option>" +
+        mine.map(sp => "<option value='" + esc(sp.id) + "'" +
+          (draft.spotId === sp.id ? " selected" : "") + ">" +
+          esc(sp.name) + "</option>").join("") + "</select></label>" +
+      f("where", "Where exactly") +
+      f("notes", "Notes") +
+    "</div>" +
+    "<div class='edacts'>" +
+      "<button class='btn go' id='ed_save'>Save</button>" +
+      "<button class='btn' id='ed_cancel'>Cancel</button>" +
+      (editing === "new" ? ""
+        : "<button class='btn bad' id='ed_del'>Delete item</button>") +
+      "<span id='ed_msg'></span>" +
+    "</div></td></tr>";
+}
+
+function wireEditor() {
+  const host = document.querySelector("tr.ed");
+  if (!host) return;
+  host.querySelectorAll("[data-k]").forEach(el => {
+    const k = el.dataset.k;
+    const grab = () => {
+      draft[k] = (el.type === "number")
+        ? (parseInt(el.value, 10) || 0) : el.value;
+    };
+    el.oninput = grab;
+    // Changing the room drops a shelf that belongs to the old one.
+    if (k === "room") el.onchange = () => {
+      grab(); draft.spotId = ""; draw();
+    };
+    else if (el.tagName === "SELECT") el.onchange = grab;
+  });
+  const msg = document.getElementById("ed_msg");
+  document.getElementById("ed_cancel").onclick = stopEdit;
+  document.getElementById("ed_save").onclick = async () => {
+    if (!draft.name.trim()) { msg.textContent = "Give it a name first."; return; }
+    msg.textContent = "Saving\u2026";
+    const payload = { name: draft.name.trim(), qty: draft.qty || 0,
+                      par: draft.par || 0, room: draft.room || "",
+                      spotId: draft.spotId || "",
+                      where: (draft.where || "").trim(),
+                      notes: (draft.notes || "").trim() };
+    try {
+      if (editing === "new") {
+        payload.category = "";
+        await addDoc(collection(db, "inventory"), payload);
+      } else {
+        await updateDoc(doc(db, "inventory", editing), payload);
+      }
+      stopEdit();
+    } catch (e) { msg.textContent = "Could not save \u2014 " + e.message; }
+  };
+  const del = document.getElementById("ed_del");
+  if (del) del.onclick = async () => {
+    const it = inventory.find(x => x.id === editing);
+    if (!confirm("Delete \"" + ((it && it.name) || "this item") +
+                 "\" from the inventory?\n\nThis cannot be undone here. " +
+                 "Any booking that reserved it keeps its own record.")) return;
+    try { await deleteDoc(doc(db, "inventory", editing)); stopEdit(); }
+    catch (e) { msg.textContent = "Could not delete \u2014 " + e.message; }
+  };
 }
 
 /* Counting up or down is the thing people actually do standing at a shelf,
@@ -369,6 +553,9 @@ function wireRows() {
     b.onclick = () => bump(b.dataset.inc, 1));
   document.querySelectorAll("[data-dec]").forEach(b =>
     b.onclick = () => bump(b.dataset.dec, -1));
+  document.querySelectorAll("[data-edit]").forEach(b =>
+    b.onclick = () => startEdit(b.dataset.edit));
+  wireEditor();
 }
 
 /* ---------- controls ---------- */
