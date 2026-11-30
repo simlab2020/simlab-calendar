@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sim Lab - Floor View</title>
-<meta name="build" content="2026-11-30-nav">
+<meta name="build" content="2026-11-30-multiloc">
 <style>
   :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
           --fg:#fff; --muted:#8fb3cc; --note:#ffd9a0; }
@@ -480,10 +480,18 @@ const roomSubOf = id => {
   return pr ? (pr.name || "") : "";
 };
 const itemLow = it => !!it.par && (it.qty || 0) <= it.par;
-const keptIn = id => inventory.filter(i => i.room === id);
+/* An item can be kept in more than one place: the board stores a list of
+   locations and mirrors the first onto the item. Count anything with a
+   location here, not only the ones whose mirrored shelf happens to match. */
+const locsOf = it => (Array.isArray(it.locations) && it.locations.length)
+  ? it.locations
+  : [{ room: it.room || "", spotId: it.spotId || "", where: it.where || "",
+       qty: it.qty || 0 }];
+const keptIn = id => inventory.filter(i => locsOf(i).some(l => l.room === id));
 const spotsIn = id => spots.filter(sp => sp.roomId === id)
                            .sort((a,b) => (a.name||"").localeCompare(b.name||""));
-const itemsAt = sid => inventory.filter(i => i.spotId === sid);
+const itemsAt = sid => inventory.filter(i =>
+  locsOf(i).some(l => l.spotId === sid));
 const spotOf  = sid => spots.find(sp => sp.id === sid) || null;
 
 /* The footprint a board room sits in. 126 A and 126 B share one. */

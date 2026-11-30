@@ -1,6 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="build" content="2026-11-30-multiloc">
 <title>SimLab 3D</title>
 <style>
 :root{--bg:#f3f5f8;--pn:#fff;--tx:#0f172a;--mu:#64748b;--ac:#2563eb;--bd:#e2e8f0;--bad:#dc2626;--ok:#16a34a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -1180,6 +1181,30 @@ window.__board = {
       try { fn(); } catch (e) { console.error("board panel:", e); }
     };
   },
+  // --- what the board needs to put a marker in the building ---------
+  // The model draws at 1/32 of its stored units, so a room stored at
+  // x1:235 stands at 7.34 along x in the world.
+  scale: () => S,
+  mode: () => mode,
+  go: m => setMode(m),
+  // Point the overhead and 3D cameras at a spot on the floor.
+  look(x, z, dist) {
+    C.orb.tx = x; C.orb.tz = z;
+    C.map.x  = x; C.map.z  = z;
+    if (dist) C.orb.dist = dist;
+  },
+  // Put the walker at a point, facing another. The model's own code reads
+  // forward as (sin yaw, cos yaw), so this is the angle it expects.
+  stand(x, z, lookX, lookZ) {
+    C.walk.x = x; C.walk.z = z; C.walk.pitch = 0;
+    C.walk.yaw = Math.atan2(lookX - x, lookZ - z);
+  },
+  // Is this point clear of walls? Used to stand somebody in a room rather
+  // than inside its wall.
+  clear(x, z) { try { return free(x, z); } catch (e) { return true; } },
+  // Open a room in the model's own side panel.
+  pick(roomId) { sel = roomId; sel2 = null; panel(); },
+
   // Run something every time the model redraws itself.
   afterRebuild(fn) {
     const inner = rebuild;
@@ -1208,15 +1233,39 @@ window.__board = {
   <a href="./settings.html">Settings</a>
   <span id="bstat">connecting&hellip;</span>
   <span class="grow"></span>
+  <span id="findBox">
+    <input id="find" placeholder="Find an item…" autocomplete="off">
+    <div id="findOut"></div>
+  </span>
   <button id="bpaste" title="Paste the lab you copied out of the model">
     Paste lab from model</button>
   <button id="bsave" title="Store the lab now on screen for everyone">
     Save lab to board</button>
 </div>
+<style>
+  #findBox { position:relative; }
+  #find { width:160px; padding:5px 9px; border-radius:7px;
+          border:1px solid #2c4d70; background:#0b1a29; color:#dce6f2;
+          font:13px system-ui,sans-serif; }
+  #find:focus { outline:none; border-color:#4a8fd0; }
+  #findOut { display:none; position:absolute; z-index:60; bottom:34px; right:0;
+             width:330px; max-height:62vh; overflow:auto; background:#13243a;
+             border:1px solid #2c4d70; border-radius:9px;
+             box-shadow:0 -10px 26px rgba(0,0,0,.55); text-align:left; }
+  #findOut .hit { padding:8px 11px; border-bottom:1px solid #1d3049;
+                  font:13px/1.4 system-ui,sans-serif; color:#dce6f2; }
+  #findOut .hit:last-child { border-bottom:0; }
+  #findOut .hit b { color:#fff; }
+  #findOut .hit .sub { color:#8fb3cc; }
+  #findOut .hit .goes { margin-top:5px; display:flex; gap:6px; }
+  #findOut .hit .goes button { padding:3px 9px; font-size:12px; }
+  #findOut .none { padding:10px 11px; color:#8fb3cc;
+                   font:13px system-ui,sans-serif; }
+</style>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, collection, query, where, onSnapshot, setDoc,
-         getDoc, serverTimestamp }
+import { initializeFirestore, persistentLocalCache, doc, collection, query,
+         where, onSnapshot, setDoc, getDoc, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -1224,7 +1273,16 @@ import { firebaseConfig, COLORS as FALLBACK_COLORS }
   from "./firebase-config.js";
 
 const app = initializeApp(firebaseConfig);
-const db = getFirestore(app), auth = getAuth(app);
+// Same cache the week board and the flat map use. Without it a tablet that
+// loses wifi for a moment loses the whole building; with it, the last lab
+// and the last schedule stay on screen. The long-polling fallback is here
+// for the same reason it is there: campus proxies break the streaming
+// connection Firestore prefers.
+const db = initializeFirestore(app, {
+  localCache: persistentLocalCache(),
+  experimentalAutoDetectLongPolling: true
+});
+const auth = getAuth(app);
 const $ = id => document.getElementById(id);
 const say = (t, warn) => { const e = $("bstat");
   e.innerHTML = warn ? "<b>" + t + "</b>" : t; };
@@ -1280,6 +1338,119 @@ onSnapshot(collection(db, "rooms"), snap => {
   snap.docs.forEach(d => roomsById[d.id] = d.data());
   recolour();
 }, () => {});
+
+/* ---- storage pins in the building ---------------------------------
+   The board keeps a pin as "this room, 14% across and 40% down". The model
+   stores each room's box in the same units the floor plan was imported
+   from, so the same fraction lands on the same shelf here. */
+let spots = [], inventory = [], pinGroup = null, pinHi = null;
+
+onSnapshot(collection(db, "spots"), snap => {
+  spots = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+  buildPins();
+}, e => console.error("spots:", e));
+
+onSnapshot(collection(db, "inventory"), snap => {
+  inventory = snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+  buildPins();
+}, e => console.error("inventory:", e));
+
+// An item can be kept in several places; count the ones with a location here.
+const locsOf = it => (Array.isArray(it.locations) && it.locations.length)
+  ? it.locations : [{ spotId: it.spotId || "" }];
+const itemsAt = sid => inventory.filter(i =>
+  locsOf(i).some(l => l.spotId === sid));
+const spotOf  = sid => spots.find(sp => sp.id === sid) || null;
+
+/* Which room in the model a pin belongs to. Storage rooms carry the model's
+   own room number, so they match straight off. A bookable room can be half
+   of one -- 126 A and 126 B share a footprint -- so those go through the
+   board's room record and its geometry, the same way the colouring does. */
+function modelRoomFor(roomId) {
+  const D = JSON.parse(window.__board.getJSON());
+  const direct = (D.rooms || []).find(r => String(r.id) === String(roomId));
+  if (direct) return direct;
+  const br = roomsById[roomId];
+  if (!br || !br.geom) return null;
+  const g = br.geom;
+  return (D.rooms || []).find(r => r.x1 === g.x1 && r.y1 === g.y1 &&
+                                   r.x2 === g.x2 && r.y2 === g.y2) || null;
+}
+
+/* Where a pin stands, in the model's world. */
+function pinAt(sp) {
+  const r = modelRoomFor(sp.roomId);
+  if (!r) return null;
+  const S = window.__board.scale();
+  return { x: (r.x1 + (sp.rx == null ? .5 : sp.rx) * (r.x2 - r.x1)) * S,
+           z: (r.y1 + (sp.ry == null ? .5 : sp.ry) * (r.y2 - r.y1)) * S,
+           room: r };
+}
+
+function pinLabel(text, hot) {
+  const fs = 38, pad = 14;
+  const c = document.createElement("canvas");
+  let g = c.getContext("2d");
+  g.font = "600 " + fs + "px system-ui, sans-serif";
+  c.width  = Math.ceil(g.measureText(text).width) + pad * 2;
+  c.height = fs + pad * 2;
+  g = c.getContext("2d");
+  g.font = "600 " + fs + "px system-ui, sans-serif";
+  g.fillStyle = hot ? "rgba(255,217,138,.96)" : "rgba(16,28,42,.86)";
+  g.fillRect(0, 0, c.width, c.height);
+  g.strokeStyle = hot ? "#fff" : "#e0b36a";
+  g.lineWidth = 3;
+  g.strokeRect(1.5, 1.5, c.width - 3, c.height - 3);
+  g.fillStyle = hot ? "#2a2110" : "#f0d9a8";
+  g.textBaseline = "middle";
+  g.fillText(text, pad, c.height / 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.minFilter = THREE.LinearFilter;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthTest: !hot }));
+  const hgt = 0.30;   // small enough not to hide the shelf it points at
+  sp.scale.set(hgt * c.width / c.height, hgt, 1);
+  sp.renderOrder = hot ? 999 : 10;
+  return sp;
+}
+
+/* Rebuilt whenever the pins change, and again after the model redraws
+   itself, because a redraw empties the world. */
+function buildPins() {
+  const w = window.__board.world && window.__board.world();
+  if (!w || typeof THREE === "undefined") return;
+  if (pinGroup) { w.remove(pinGroup); pinGroup = null; }
+  if (!spots.length) return;
+  const g = new THREE.Group();
+  g.userData.__boardPins = true;
+  for (const sp of spots) {
+    const at = pinAt(sp);
+    if (!at) continue;                       // room gone from the model
+    const hot = sp.id === pinHi;
+    const col = hot ? 0xffd98a : 0xe0b36a;
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.16, 0.42, 12),
+      new THREE.MeshStandardMaterial({ color: col, emissive: col,
+                                       emissiveIntensity: hot ? .75 : .3 }));
+    cone.rotation.x = Math.PI;               // point down at the shelf
+    cone.position.set(at.x, 1.95, at.z);
+    cone.userData.__boardPin = sp.id;
+    g.add(cone);
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.012, 0.012, 1.95, 6),
+      new THREE.MeshBasicMaterial({ color: col, transparent: true,
+                                    opacity: hot ? .8 : .45 }));
+    stem.position.set(at.x, 0.98, at.z);
+    g.add(stem);
+    const n = itemsAt(sp.id).length;
+    const lab = pinLabel((sp.name || "spot") + "  \u00b7  " + n, hot);
+    lab.position.set(at.x, 2.42, at.z);
+    g.add(lab);
+  }
+  pinGroup = g;
+  w.add(g);
+}
+window.__board.afterRebuild(buildPins);
 
 let bookings = [];
 onSnapshot(query(collection(db, "bookings"), where("date", "==", today)),
@@ -1419,6 +1590,118 @@ function modelRoomOf(b) {
 let geomIndex = {};
 
 window.__board.afterPanel(dressPanel);
+
+/* ---- finding something, and being taken to it ----------------------
+   The same question in three answers: show it on the overhead plan, look
+   at it in 3D, or stand in front of it. */
+function showSpot(sid, how) {
+  const sp = spotOf(sid);
+  if (!sp) return;
+  const at = pinAt(sp);
+  if (!at) { alert("That room is no longer in the lab model."); return; }
+  pinHi = sid;
+  buildPins();
+  window.__board.pick(String(at.room.id));
+  if (how === "walk") {
+    // Stand a couple of metres off the shelf, looking at it, and back off
+    // towards the middle of the room if that lands inside a wall.
+    const S = window.__board.scale();
+    const cx = (at.room.x1 + at.room.x2) / 2 * S;
+    const cz = (at.room.y1 + at.room.y2) / 2 * S;
+    let dx = cx - at.x, dz = cz - at.z;
+    const len = Math.hypot(dx, dz) || 1;
+    dx /= len; dz /= len;
+    let px = at.x, pz = at.z, found = false;
+    for (const step of [1.8, 2.4, 3.0, 1.2, 0.6]) {
+      const tx = at.x + dx * step, tz = at.z + dz * step;
+      if (window.__board.clear(tx, tz)) { px = tx; pz = tz; found = true; break; }
+    }
+    if (!found) { px = cx; pz = cz; }
+    window.__board.stand(px, pz, at.x, at.z);
+    window.__board.go("walk");
+  } else {
+    const w = (at.room.x2 - at.room.x1), h = (at.room.y2 - at.room.y1);
+    const S = window.__board.scale();
+    window.__board.look(at.x, at.z, Math.max(5, Math.max(w, h) * S * 1.6));
+    window.__board.go(how === "map" ? "map" : "orb");
+  }
+  say("showing " + (sp.name || "that spot"));
+}
+
+function findHits(q) {
+  q = q.trim().toLowerCase();
+  if (!q) return [];
+  const out = [];
+  for (const it of inventory) {
+    const sp = spotOf(it.spotId);
+    const hay = [it.name, it.where, it.notes, sp && sp.name, it.room]
+                .filter(Boolean).join(" ").toLowerCase();
+    if (hay.includes(q)) out.push({ it, sp });
+  }
+  out.sort((a, b) => {
+    const an = (a.it.name||"").toLowerCase(), bn = (b.it.name||"").toLowerCase();
+    return (an.startsWith(q)?0:1) - (bn.startsWith(q)?0:1) || an.localeCompare(bn);
+  });
+  return out.slice(0, 20);
+}
+
+function paintFind() {
+  const box = $("findOut"), q = $("find").value;
+  if (!q.trim()) { box.style.display = "none"; box.innerHTML = ""; return; }
+  const hits = findHits(q);
+  box.style.display = "block";
+  if (!hits.length) {
+    box.innerHTML = "<div class='none'>Nothing in the inventory matches that.</div>";
+    return;
+  }
+  box.innerHTML = hits.map((hit, i) => {
+    const it = hit.it, sp = hit.sp;
+    const place = (it.room ? esc(String(it.room)) : "no room") +
+      (sp ? " \u00b7 " + esc(sp.name) : " \u00b7 not placed") +
+      (it.where ? " \u00b7 " + esc(it.where) : "");
+    return "<div class='hit'><b>" + esc(it.name) + "</b> \u00d7" +
+      (it.qty || 0) + "<br><span class='sub'>" + place + "</span>" +
+      (sp ? "<span class='goes'>" +
+        "<button data-go='map'  data-s='" + esc(sp.id) + "'>Floor plan</button>" +
+        "<button data-go='orb'  data-s='" + esc(sp.id) + "'>3D</button>" +
+        "<button data-go='walk' data-s='" + esc(sp.id) + "'>Walk me there</button>" +
+        "</span>" : "") + "</div>";
+  }).join("");
+  box.querySelectorAll("[data-go]").forEach(el => el.onclick = () => {
+    box.style.display = "none";
+    $("find").value = "";
+    showSpot(el.dataset.s, el.dataset.go);
+  });
+}
+
+$("find").oninput = paintFind;
+$("find").onfocus = paintFind;
+$("find").onkeydown = e => {
+  if (e.key !== "Escape") return;
+  $("find").value = ""; $("findOut").style.display = "none"; $("find").blur();
+};
+document.addEventListener("click", e => {
+  const b = $("findBox");
+  if (b && !b.contains(e.target)) $("findOut").style.display = "none";
+});
+
+/* Arriving from the flat map: floor3d.html#spot=abc123&go=walk */
+function fromHash() {
+  const m = /[#&]spot=([^&]+)/.exec(location.hash || "");
+  if (!m) return;
+  const how = (/[#&]go=(\w+)/.exec(location.hash || "") || [])[1] || "orb";
+  const sid = decodeURIComponent(m[1]);
+  // The lab and the spots arrive over the network, so wait for both.
+  let tries = 0;
+  const tick = setInterval(() => {
+    if (spotOf(sid) && window.__board.world()) {
+      clearInterval(tick);
+      showSpot(sid, how);
+    } else if (++tries > 60) clearInterval(tick);
+  }, 250);
+}
+fromHash();
+addEventListener("hashchange", fromHash);
 
 /* ---- saving the lab back ------------------------------------------ */
 /* Store a lab for everyone. Used both by the paste button and by Save.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sim Lab - Inventory</title>
-<meta name="build" content="2026-11-30-invedit">
+<meta name="build" content="2026-11-30-multiloc">
 <style>
   :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
           --fg:#fff; --muted:#8fb3cc; --warm:#e0b36a; --low:#ff9e9e;
@@ -83,6 +83,47 @@
   .adj button:hover { color:var(--fg); border-color:var(--muted); }
   .empty { color:var(--muted); font-style:italic; padding:16px 8px; }
   mark { background:rgba(224,179,106,.35); color:#fff; border-radius:2px; }
+  /* more than one place */
+  .locchip { margin-left:8px; font-size:11px; font-weight:700; padding:2px 8px;
+      border-radius:10px; cursor:pointer; font-family:inherit;
+      border:1px solid rgba(224,179,106,.5); background:rgba(224,179,106,.12);
+      color:#f3dcb4; }
+  .locchip:hover { background:rgba(224,179,106,.24); }
+  .locwrap { margin:7px 0 2px; border-left:2px solid rgba(224,179,106,.4);
+             padding-left:10px; }
+  .locline { display:flex; justify-content:space-between; gap:12px;
+             font-size:13px; color:var(--muted); padding:2px 0; }
+  .locline b { color:var(--fg); font-variant-numeric:tabular-nums; }
+  .locbox { margin-top:12px; border:1px solid var(--line); border-radius:8px;
+            overflow:hidden; }
+  .locsum { display:block; width:100%; text-align:left; cursor:pointer;
+      padding:9px 12px; font-size:14px; font-weight:600; font-family:inherit;
+      background:rgba(255,255,255,.04); color:var(--fg); border:0; }
+  .locsum:hover { background:rgba(255,255,255,.08); }
+  .locbody { padding:10px 12px 12px; }
+  .lochead, .locedit { display:grid; gap:8px; align-items:center;
+      grid-template-columns:1.2fr 1.1fr 1.3fr 88px 30px; }
+  .lochead span { font-size:11px; font-weight:600; color:var(--muted);
+                  text-transform:uppercase; letter-spacing:.4px; }
+  .locedit { margin-top:7px; }
+  .locedit input, .locedit select { width:100%; padding:7px; border-radius:5px;
+      border:1px solid var(--line); background:#0b1a29; color:var(--fg);
+      font-size:13px; font-family:inherit; }
+  .locedit input:focus, .locedit select:focus { outline:none;
+      border-color:#4a8fd0; }
+  .locedit .locqty { text-align:right; font-variant-numeric:tabular-nums; }
+  .locdel { border:1px solid var(--line); background:transparent;
+      color:var(--low); border-radius:5px; cursor:pointer; height:30px;
+      font-size:15px; font-family:inherit; }
+  .locdel:hover { border-color:var(--low); }
+  .locbody .btn { margin-top:9px; padding:6px 13px; border-radius:6px;
+      cursor:pointer; border:1px solid var(--line); background:transparent;
+      color:var(--muted); font-weight:600; font-size:13px; font-family:inherit; }
+  .locbody .btn:hover { color:var(--fg); border-color:var(--muted); }
+  @media (max-width:760px) {
+    .lochead { display:none; }
+    .locedit { grid-template-columns:1fr 1fr; }
+  }
   tr.ed > td { background:rgba(74,143,208,.08); padding:14px 10px; }
   .edgrid { display:grid; gap:10px 14px;
             grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); }
@@ -174,8 +215,28 @@ let query = "", filters = new Set(), group = "room";
    the drawing so a snapshot arriving from somebody else's tablet cannot
    wipe half-typed changes. "new" means a row that has not been saved yet. */
 let editing = null, draft = null;
+/* Items whose other locations are showing. */
+let openLocs = new Set();
+/* An item kept in two rooms has a row in each, but it only gets one
+   editor -- the editor covers every one of its places at once. */
+let edDrawn = false;
 
-const itemLow = it => !!it.par && (it.qty || 0) <= it.par;
+/* ---- an item can sit in more than one place ------------------------
+   Gauze in the store room and a working box in 103 is one item with two
+   locations, not two items. Older entries have a single location written
+   flat on the item itself, so they are read as a list of one and nothing
+   had to be migrated. The item's total is always the sum, and it is kept
+   on the item as `qty` so every other page -- the booking sheet's
+   availability, the setup checklist, the floor panel -- carries on reading
+   one number without knowing any of this. */
+function locsOf(it) {
+  const L = Array.isArray(it.locations) ? it.locations : [];
+  if (L.length) return L;
+  return [{ room: it.room || "", spotId: it.spotId || "",
+            where: it.where || "", qty: it.qty || 0 }];
+}
+const totalOf = it => locsOf(it).reduce((n,l) => n + (+l.qty || 0), 0);
+const itemLow = it => !!it.par && totalOf(it) <= it.par;
 const spotOf  = sid => spots.find(s => s.id === sid) || null;
 const roomLabelOf = id => {
   const r = rooms.find(x => x.id === id);
@@ -263,10 +324,13 @@ $("who").onclick = async () => {
    the room number, the bin note. Every word has to match something, so
    "ear 122" narrows rather than widens. */
 function hay(it) {
-  const sp = spotOf(it.spotId);
-  return [it.name, it.where, it.notes, it.category,
-          sp && sp.name, it.room, roomLabelOf(it.room), roomSubOf(it.room)]
-         .filter(Boolean).join(" ").toLowerCase();
+  const bits = [it.name, it.notes, it.category];
+  for (const l of locsOf(it)) {
+    const sp = spotOf(l.spotId);
+    bits.push(l.where, sp && sp.name, l.room,
+              roomLabelOf(l.room), roomSubOf(l.room));
+  }
+  return bits.filter(Boolean).join(" ").toLowerCase();
 }
 function matches(it) {
   if (filters.has("low")      && !itemLow(it)) return false;
@@ -291,10 +355,11 @@ function hi(text) {
 
 /* ---------- drawing ---------- */
 function draw() {
+  edDrawn = false;
   const hits = inventory.filter(matches)
     .sort((a,b) => (a.name||"").localeCompare(b.name||""));
   const total = inventory.length;
-  const units = hits.reduce((n,it) => n + (it.qty||0), 0);
+  const units = hits.reduce((n,it) => n + totalOf(it), 0);
   const low   = hits.filter(itemLow).length;
 
   $("count").innerHTML =
@@ -342,12 +407,17 @@ function draw() {
   // first by number, then anything with no room at all.
   const bag = new Map();
   for (const it of hits) {
-    const sp = spotOf(it.spotId);
-    const key = group === "spot"
-      ? (sp ? "s:" + sp.id : "s:none:" + (it.room||""))
-      : "r:" + (it.room || "");
-    if (!bag.has(key)) bag.set(key, []);
-    bag.get(key).push(it);
+    // The index comes from this loop. locsOf builds a fresh array for an
+    // older single-place item, so looking the location back up by identity
+    // would miss and hand every row the same wrong line number.
+    locsOf(it).forEach((loc, li) => {
+      const sp = spotOf(loc.spotId);
+      const key = group === "spot"
+        ? (sp ? "s:" + sp.id : "s:none:" + (loc.room||""))
+        : "r:" + (loc.room || "");
+      if (!bag.has(key)) bag.set(key, []);
+      bag.get(key).push({ it, loc, li });
+    });
   }
   const keys = [...bag.keys()].sort((a,b) => {
     const an = label(a).head, bn = label(b).head;
@@ -359,7 +429,7 @@ function draw() {
 
   $("list").innerHTML = newRow + keys.map(k => {
     const L = label(k), rows = bag.get(k);
-    const lowN = rows.filter(itemLow).length;
+    const lowN = rows.filter(e => itemLow(e.it)).length;
     return "<section class='grp'><div class='grphead'>" +
       "<h2>" + esc(L.head) + "</h2>" +
       "<span class='sub'>" + esc(L.sub) +
@@ -403,26 +473,51 @@ function tableFor(rows) {
   const cols = user ? 4 : 3;
   return "<table><tr>" +
     "<th>Item</th><th class='hideSmall'>Where exactly</th>" +
-    "<th style='text-align:right'>On hand</th>" +
+    "<th style='text-align:right'>Here</th>" +
     (user ? "<th></th>" : "") + "</tr>" +
-    rows.map(it => {
-      if (editing === it.id) return editorRow(cols);
-      const sp = spotOf(it.spotId);
-      const place = [it.where, !sp && it.room ? "not on a shelf" : ""]
+    rows.map(entry => {
+      const it = entry.it, loc = entry.loc;
+      if (editing === it.id) {
+        if (edDrawn) return "";
+        edDrawn = true;
+        return editorRow(cols);
+      }
+      const sp = spotOf(loc.spotId);
+      const place = [loc.where, !sp && loc.room ? "not on a shelf" : ""]
                     .filter(Boolean).join(" · ");
+      const all = locsOf(it), many = all.length > 1;
+      const open = openLocs.has(it.id);
       return "<tr class='" + (itemLow(it) ? "low" : "") + "'>" +
         "<td><span class='name'>" + hi(it.name || "(unnamed)") + "</span>" +
           (itemLow(it) ? "<span class='flag'>LOW</span>" : "") +
+          // Worth saying only when it is kept in more than one place: the
+          // row shows what is here, the chip opens the rest.
+          (many ? "<button class='locchip' data-locs='" + esc(it.id) + "'>" +
+            (open ? "▾ " : "▸ ") + all.length + " places · " +
+            totalOf(it) + " in all</button>" : "") +
           (it.notes ? "<div class='where'>" + hi(it.notes) + "</div>" : "") +
+          (many && open ? "<div class='locwrap'>" + all.map(l => {
+            const s2 = spotOf(l.spotId);
+            return "<div class='locline'><span>" +
+              (l.room ? hi(roomLabelOf(l.room)) : "no room") +
+              (s2 ? " · " + hi(s2.name) : "") +
+              (l.where ? " · " + hi(l.where) : "") +
+              "</span><b>" + (+l.qty || 0) + "</b></div>";
+          }).join("") + "</div>" : "") +
         "</td>" +
         "<td class='hideSmall where'>" + (place ? hi(place) : "") + "</td>" +
-        "<td class='qty'>" + (it.qty || 0) +
-          (it.par ? "<div class='par'>reorder at " + it.par + "</div>" : "") +
+        "<td class='qty'>" + (+loc.qty || 0) +
+          (it.par ? "<div class='par'>reorder at " + it.par +
+            (many ? ", on " + totalOf(it) : "") + "</div>" : "") +
         "</td>" +
         (user
           ? "<td><span class='adj'>" +
-            "<button data-dec='" + esc(it.id) + "' title='One fewer'>−</button>" +
-            "<button data-inc='" + esc(it.id) + "' title='One more'>+</button>" +
+            // The count belongs to this place, not to the item as a whole,
+            // so the buttons carry which line they are changing.
+            "<button data-dec='" + esc(it.id) + "|" + entry.li +
+              "' title='One fewer here'>−</button>" +
+            "<button data-inc='" + esc(it.id) + "|" + entry.li +
+              "' title='One more here'>+</button>" +
             "<button data-edit='" + esc(it.id) + "' title='Change, move or " +
               "remove'>✎</button>" +
             "</span></td>"
@@ -439,15 +534,20 @@ function startEdit(id) {
   const it = inventory.find(x => x.id === id);
   if (!it) return;
   editing = id;
-  draft = { name: it.name || "", qty: it.qty || 0, par: it.par || 0,
-            room: it.room || "", spotId: it.spotId || "",
-            where: it.where || "", notes: it.notes || "" };
+  draft = { name: it.name || "", par: it.par || 0, notes: it.notes || "",
+            locs: locsOf(it).map(l => ({ room: l.room || "",
+              spotId: l.spotId || "", where: l.where || "",
+              qty: +l.qty || 0 })),
+            // Open by default: the room and the shelf are the fields people
+            // reach for, and hiding them a click deep to tidy the form is a
+            // bad trade. The fold is for getting a long list out of the way.
+            openLocs: true };
   draw();
 }
 function startNew() {
   editing = "new";
-  draft = { name: "", qty: 1, par: 0, room: "", spotId: "", where: "",
-            notes: "" };
+  draft = { name: "", par: 0, notes: "", openLocs: true,
+            locs: [{ room: "", spotId: "", where: "", qty: 1 }] };
   draw();
   const f = document.querySelector(".ed input[data-k='name']");
   if (f) f.focus();
@@ -456,32 +556,63 @@ function stopEdit() { editing = null; draft = null; draw(); }
 
 function editorRow(cols) {
   const choices = roomChoices();
-  const mine = spots.filter(sp => sp.roomId === draft.room)
-                    .sort((a,b) => (a.name||"").localeCompare(b.name||""));
   const f = (k, label, extra) =>
     "<label class='edf'><span>" + label + "</span>" +
     "<input data-k='" + k + "' " + (extra||"") + " value='" +
     esc(draft[k]) + "'></label>";
+  const total = draft.locs.reduce((n,l) => n + (+l.qty || 0), 0);
+
+  /* One control rather than a sprawl of fields: it says where the thing is
+     and how many there are in all, and opens into a line per place. Most
+     items live in one place and never need it opened. */
+  const locRow = (l, i) => {
+    const mine = spots.filter(sp => sp.roomId === l.room)
+                      .sort((x,y) => (x.name||"").localeCompare(y.name||""));
+    return "<div class='locedit'>" +
+      "<select data-li='" + i + "' data-lk='room'>" +
+        "<option value=''>\u2014 no room \u2014</option>" +
+        choices.map(c => "<option value='" + esc(c.id) + "'" +
+          (l.room === c.id ? " selected" : "") + ">" + esc(c.label) +
+          "</option>").join("") + "</select>" +
+      "<select data-li='" + i + "' data-lk='spotId'" +
+        (mine.length ? "" : " disabled") + ">" +
+        "<option value=''>" + (!l.room ? "pick a room"
+          : mine.length ? "\u2014 not on a shelf \u2014"
+          : "none pinned there") + "</option>" +
+        mine.map(sp => "<option value='" + esc(sp.id) + "'" +
+          (l.spotId === sp.id ? " selected" : "") + ">" + esc(sp.name) +
+          "</option>").join("") + "</select>" +
+      "<input data-li='" + i + "' data-lk='where' placeholder='shelf, bin, drawer' " +
+        "value='" + esc(l.where) + "'>" +
+      "<input data-li='" + i + "' data-lk='qty' type='number' min='0' " +
+        "class='locqty' value='" + (+l.qty || 0) + "'>" +
+      (draft.locs.length > 1
+        ? "<button class='locdel' data-ldel='" + i + "' " +
+          "title='Remove this place'>\u00d7</button>"
+        : "<span class='locdel-pad'></span>") +
+    "</div>";
+  };
+
   return "<tr class='ed'><td colspan='" + cols + "'>" +
     "<div class='edgrid'>" +
       f("name", "Item") +
-      f("qty", "On hand", "type='number' min='0'") +
-      f("par", "Reorder at", "type='number' min='0'") +
-      "<label class='edf'><span>Room</span><select data-k='room'>" +
-        "<option value=''>\u2014 no room \u2014</option>" +
-        choices.map(c => "<option value='" + esc(c.id) + "'" +
-          (draft.room === c.id ? " selected" : "") + ">" + esc(c.label) +
-          "</option>").join("") + "</select></label>" +
-      "<label class='edf'><span>On what</span><select data-k='spotId'" +
-        (mine.length ? "" : " disabled") + ">" +
-        "<option value=''>" + (!draft.room ? "pick a room first"
-          : mine.length ? "\u2014 not on a shelf \u2014"
-          : "none pinned in that room") + "</option>" +
-        mine.map(sp => "<option value='" + esc(sp.id) + "'" +
-          (draft.spotId === sp.id ? " selected" : "") + ">" +
-          esc(sp.name) + "</option>").join("") + "</select></label>" +
-      f("where", "Where exactly") +
+      f("par", "Reorder at (total)", "type='number' min='0'") +
       f("notes", "Notes") +
+    "</div>" +
+    "<div class='locbox'>" +
+      "<button class='locsum' id='ed_locs'>" +
+        (draft.openLocs ? "\u25be " : "\u25b8 ") +
+        "Kept in " + draft.locs.length +
+        (draft.locs.length === 1 ? " place" : " places") +
+        " \u00b7 " + total + " in all</button>" +
+      (draft.openLocs
+        ? "<div class='locbody'>" +
+            "<div class='lochead'><span>Room</span><span>On what</span>" +
+              "<span>Where exactly</span><span>How many</span><span></span></div>" +
+            draft.locs.map(locRow).join("") +
+            "<button class='btn' id='ed_addloc'>+ Another place</button>" +
+          "</div>"
+        : "") +
     "</div>" +
     "<div class='edacts'>" +
       "<button class='btn go' id='ed_save'>Save</button>" +
@@ -495,29 +626,78 @@ function editorRow(cols) {
 function wireEditor() {
   const host = document.querySelector("tr.ed");
   if (!host) return;
+
+  // Keeping the running total honest as somebody types, without redrawing
+  // the row out from under the field they are in.
+  const refreshSum = () => {
+    const b = document.getElementById("ed_locs");
+    if (!b) return;
+    const total = draft.locs.reduce((n,l) => n + (+l.qty || 0), 0);
+    b.textContent = (draft.openLocs ? "\u25be " : "\u25b8 ") +
+      "Kept in " + draft.locs.length +
+      (draft.locs.length === 1 ? " place" : " places") +
+      " \u00b7 " + total + " in all";
+  };
+
+  // Item-level fields.
   host.querySelectorAll("[data-k]").forEach(el => {
     const k = el.dataset.k;
-    const grab = () => {
-      draft[k] = (el.type === "number")
-        ? (parseInt(el.value, 10) || 0) : el.value;
+    el.oninput = () => {
+      draft[k] = (el.type === "number") ? (parseInt(el.value,10) || 0) : el.value;
     };
-    el.oninput = grab;
-    // Changing the room drops a shelf that belongs to the old one.
+  });
+
+  // One line per place it is kept.
+  host.querySelectorAll("[data-li]").forEach(el => {
+    const i = +el.dataset.li, k = el.dataset.lk;
+    const grab = () => {
+      draft.locs[i][k] = (el.type === "number")
+        ? (parseInt(el.value,10) || 0) : el.value;
+    };
+    el.oninput = () => { grab(); if (k === "qty") refreshSum(); };
     if (k === "room") el.onchange = () => {
-      grab(); draft.spotId = ""; draw();
+      grab();
+      draft.locs[i].spotId = "";   // that shelf was in the other room
+      draw();
     };
     else if (el.tagName === "SELECT") el.onchange = grab;
   });
+  host.querySelectorAll("[data-ldel]").forEach(el => el.onclick = () => {
+    draft.locs.splice(+el.dataset.ldel, 1);
+    draw();
+  });
+  const addLoc = document.getElementById("ed_addloc");
+  if (addLoc) addLoc.onclick = () => {
+    draft.locs.push({ room:"", spotId:"", where:"", qty:0 });
+    draw();
+  };
+  const sumBtn = document.getElementById("ed_locs");
+  if (sumBtn) sumBtn.onclick = () => { draft.openLocs = !draft.openLocs; draw(); };
+
   const msg = document.getElementById("ed_msg");
   document.getElementById("ed_cancel").onclick = stopEdit;
   document.getElementById("ed_save").onclick = async () => {
     if (!draft.name.trim()) { msg.textContent = "Give it a name first."; return; }
     msg.textContent = "Saving\u2026";
-    const payload = { name: draft.name.trim(), qty: draft.qty || 0,
-                      par: draft.par || 0, room: draft.room || "",
-                      spotId: draft.spotId || "",
-                      where: (draft.where || "").trim(),
-                      notes: (draft.notes || "").trim() };
+    const locs = draft.locs
+      .map(l => ({ room: (l.room||"").trim(), spotId: (l.spotId||"").trim(),
+                   where: (l.where||"").trim(), qty: +l.qty || 0 }))
+      // A blank line nobody filled in is dropped rather than saved as a
+      // place with nothing in it.
+      .filter(l => l.room || l.spotId || l.where || l.qty);
+    const keep = locs.length ? locs
+      : [{ room:"", spotId:"", where:"", qty:0 }];
+    const first = keep[0];
+    const payload = {
+      name: draft.name.trim(), par: draft.par || 0,
+      notes: (draft.notes || "").trim(),
+      locations: keep,
+      // The total and the first place are mirrored onto the item so the
+      // booking sheet, the setup checklist and the floor panel keep reading
+      // the single number and single room they always have.
+      qty: keep.reduce((n,l) => n + l.qty, 0),
+      room: first.room, spotId: first.spotId, where: first.where
+    };
     try {
       if (editing === "new") {
         payload.category = "";
@@ -542,11 +722,23 @@ function wireEditor() {
 /* Counting up or down is the thing people actually do standing at a shelf,
    so it is two taps and no form. */
 function wireRows() {
-  const bump = async (id, by) => {
+  const bump = async (tag, by) => {
+    const [id, idx] = String(tag).split("|");
     const it = inventory.find(x => x.id === id);
     if (!it) return;
-    const next = Math.max(0, (it.qty || 0) + by);
-    try { await updateDoc(doc(db,"inventory",id), { qty: next }); }
+    const li = parseInt(idx, 10) || 0;
+    const patch = {};
+    if (Array.isArray(it.locations) && it.locations.length) {
+      const locs = it.locations.map(l => Object.assign({}, l));
+      if (!locs[li]) return;
+      locs[li].qty = Math.max(0, (+locs[li].qty || 0) + by);
+      patch.locations = locs;
+      patch.qty = locs.reduce((n,l) => n + (+l.qty || 0), 0);
+    } else {
+      // An older single-place item: its one count is the item's count.
+      patch.qty = Math.max(0, (it.qty || 0) + by);
+    }
+    try { await updateDoc(doc(db,"inventory",id), patch); }
     catch (e) { alert("Could not change that — " + e.message); }
   };
   document.querySelectorAll("[data-inc]").forEach(b =>
@@ -555,6 +747,11 @@ function wireRows() {
     b.onclick = () => bump(b.dataset.dec, -1));
   document.querySelectorAll("[data-edit]").forEach(b =>
     b.onclick = () => startEdit(b.dataset.edit));
+  document.querySelectorAll("[data-locs]").forEach(b => b.onclick = () => {
+    const id = b.dataset.locs;
+    if (openLocs.has(id)) openLocs.delete(id); else openLocs.add(id);
+    draw();
+  });
   wireEditor();
 }
 
