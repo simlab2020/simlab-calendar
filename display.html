@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sim Lab - Week at a Glance</title>
-<meta name="build" content="2026-11-18-fit">
+<meta name="build" content="2026-11-30-picklists">
 <style>
   :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
           --fg:#fff; --muted:#8fb3cc; --today:#17334d; --note:#ffd9a0;
@@ -273,6 +273,9 @@
                     border:1px solid #8fa6bd; border-radius:4px; padding:8px; }
   .itemrow input { width:74px; background:#fff; color:#102a43;
                    border:1px solid #8fa6bd; border-radius:4px; padding:8px; }
+  /* The item box used to be a dropdown and took the width of one. It is a
+     search box now, so it gets the room the names need. */
+  .itemrow input.it_id { flex:1; width:auto; min-width:150px; }
   .avail { font-size:12px; margin-left:2px; white-space:nowrap; }
   .avail.ok { color:#8fe0a0; }
   .avail.over { color:#ff9e9e; font-weight:700; }
@@ -367,6 +370,7 @@
   <nav class="navbar">
     <a href="display.html" class="here">Week</a>
     <a href="floor.html">Floor</a>
+    <a href="inventory.html">Inventory</a>
     <a href="edit.html">Edit</a>
     <a href="settings.html">Settings</a>
   </nav>
@@ -417,8 +421,8 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-         memoryLocalCache, collection, doc, query, where, orderBy, onSnapshot,
-         addDoc, updateDoc, deleteDoc, setDoc, serverTimestamp }
+         memoryLocalCache, collection, doc, query, where, orderBy, limit,
+         onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -440,7 +444,7 @@ const auth = getAuth(fbApp);
 let user = null;
 onAuthStateChanged(auth, u => { user = u; paintAuth(); });
 const DAYS = ["Mon","Tues","Wed","Thurs","Fri","Sat","Sun"];
-console.log("display.html build 2026-11-18-fit");
+console.log("display.html build 2026-11-20-keepweek");
 
 let rooms = [], bookings = [], notes = {}, offset = 0, rotating = true;
 let settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
@@ -517,6 +521,9 @@ onSnapshot(doc(db,"settings","display"), snap => {
   }
   colors = Object.assign({}, FALLBACK_COLORS, settings.colors || {});
   applyTheme();
+  // Needs the settings, because the snap-back time decides whether the
+  // week they were on is still the week they want.
+  restoreBrowse();
   render();
   renderNotes();
 });
@@ -619,11 +626,47 @@ function weekLabel(off) {
          .replace("IN 1 WEEKS","NEXT WEEK");
 }
 
+/* The week someone paged to has to survive a page load, because going to
+   Settings and coming back is a page load. It used to live only in a
+   variable, so that trip dropped them back on the current week even with
+   the snap-back seconds set to 0, which means never. Kept per tab, so a
+   second screen opened fresh still starts on this week. */
+const BROWSE_KEY = "simlab.browsedWeek";
+function rememberBrowse() {
+  try {
+    if (browseShift) sessionStorage.setItem(BROWSE_KEY, JSON.stringify(
+      { shift: browseShift, at: browseAt, day: startDay }));
+    else sessionStorage.removeItem(BROWSE_KEY);
+  } catch (e) {}
+}
+let browseRestored = false;
+function restoreBrowse() {
+  if (browseRestored) return;
+  browseRestored = true;
+  let v = null;
+  try { v = JSON.parse(sessionStorage.getItem(BROWSE_KEY) || "null"); }
+  catch (e) {}
+  if (!v || !v.shift) return;
+  // A new day starts on this week, whatever was being looked at last night.
+  if (v.day !== startDay) { try { sessionStorage.removeItem(BROWSE_KEY); }
+                            catch (e) {} return; }
+  // If a snap-back time is set, time spent on another page counts towards it.
+  const back = settings.browseResetSec;
+  if (back > 0 && Date.now() - (v.at || 0) > back * 1000) {
+    try { sessionStorage.removeItem(BROWSE_KEY); } catch (e) {}
+    return;
+  }
+  browseShift = v.shift;
+  browseAt = v.at || Date.now();
+  document.getElementById("nav").className = "browsing";
+}
+
 // Paging is open to everyone -- reading the schedule should never need a login.
 function browse(n) {
   if (n === 0) { browseShift = 0; browseAt = 0; }
   else { browseShift += n; browseAt = Date.now(); }
   document.getElementById("nav").className = browseShift ? "browsing" : "";
+  rememberBrowse();
   render();
 }
 document.getElementById("prevWk").onclick  = () => browse(-1);
@@ -1105,7 +1148,10 @@ function readableOn(hex) {
 }
 const noteHexOf = n => n.hex || colors[n.color] || colors.yellow || "#b08f00";
 
-onSnapshot(query(collection(db,"boardNotes"), orderBy("createdAt","desc")), snap => {
+// Newest first, capped. Without a cap this grows for the life of the board
+// and every page load pays for notes nobody has read in two years.
+onSnapshot(query(collection(db,"boardNotes"),
+                 orderBy("createdAt","desc"), limit(60)), snap => {
   const fromCache = noteSnapshot(snap);
   if (fromCache && snap.empty && boardNotes.length) return;
   boardNotes = snap.docs.map(d => ({id:d.id, ...d.data()}));
@@ -1805,7 +1851,7 @@ function openDay(key) {
 document.getElementById("board").addEventListener("click", ev => {
   const td = ev.target.closest("td.clickable");
   if (!td) return;
-  if (browseShift) browseAt = Date.now();   // keep the week they are looking at
+  if (browseShift) { browseAt = Date.now(); rememberBrowse(); }  // keep their week
   if (td.dataset.note) {
     // Straight into the comment for that day -- no detour through the day view.
     if (user) { openCell = { date: td.dataset.note, roomId: (rooms[0]||{}).id };
@@ -1871,6 +1917,32 @@ function signInForm(then) {
   document.getElementById("li_x").onclick = () => openRoom(openCell.date, openCell.roomId);
 }
 
+/* ---- picking instead of typing -------------------------------------
+   Every value already used for a field, commonest first, so the list is
+   ordered by what this lab actually schedules rather than alphabetically.
+   A datalist rather than a dropdown: it suggests without forbidding, so a
+   brand new course is still just typed in. */
+const BLOCK_HINTS = ["AM", "PM", "08:00-12:00", "13:00-16:00", "All day"];
+function usedValues(field, extra) {
+  const seen = new Map();
+  for (const bk of bookings) {
+    const v = String(bk[field] || "").trim();
+    if (!v) continue;
+    seen.set(v, (seen.get(v) || 0) + 1);
+  }
+  const out = [...seen.entries()]
+    .sort((a, c) => c[1] - a[1] || a[0].localeCompare(c[0]))
+    .map(e => e[0]);
+  for (const e of (extra || [])) if (!seen.has(e)) out.push(e);
+  return out;
+}
+function dl(id, values) {
+  return "<datalist id='" + id + "'>" +
+    values.map(v => "<option value='" + esc(v) + "'></option>").join("") +
+    "</datalist>";
+}
+const hasExtras = b => !!(b && (b.icon || b.contact || b.link || b.setup));
+
 function editForm(b) {
   if (!user) return signInForm(() => editForm(b));
   stopTimers();                       // never time out mid-edit
@@ -1925,28 +1997,44 @@ function editForm(b) {
         "<div><label>&nbsp;</label><div id='e_count' class='empty' " +
           "style='padding-top:9px'></div></div>" +
       "</div>") +
-    "<div class='two' style='grid-template-columns:86px 1fr'>" +
-      "<div><label>Icon</label><input id='e_icon' maxlength='4' " +
-        "placeholder='&#129658;' value='" + esc(b ? (b.icon||"") : "") + "'></div>" +
-      "<div><label>Course / group</label><input id='e_course' value='" +
-        esc(b ? (b.course||"") : "") + "'></div>" +
+    // Course, block and instructor are picked from what has been scheduled
+    // before, so "Fundamentals Non-Testable Skills" is one click rather than
+    // thirty characters that drift in spelling. Typing a new one still works.
+    "<div class='two'>" +
+      "<div><label>Course / group</label><input id='e_course' list='dl_course' " +
+        "autocomplete='off' value='" + esc(b ? (b.course||"") : "") + "'>" +
+        dl("dl_course", usedValues("course")) + "</div>" +
+      "<div><label>Block</label><input id='e_block' list='dl_block' " +
+        "autocomplete='off' placeholder='AM, 13:00-16:00' value='" +
+        esc(b ? (b.block||"") : "") + "'>" +
+        dl("dl_block", usedValues("block", BLOCK_HINTS)) + "</div>" +
     "</div>" +
     "<div class='two'>" +
-      "<div><label>Block</label><input id='e_block' placeholder='AM, 13:00-16:00' value='" +
-        esc(b ? (b.block||"") : "") + "'></div>" +
-      "<div><label>Instructor</label><input id='e_inst' value='" +
-        esc(b ? (b.instructor||"") : "") + "'></div>" +
-    "</div><div class='two'>" +
+      "<div><label>Instructor</label><input id='e_inst' list='dl_inst' " +
+        "autocomplete='off' value='" + esc(b ? (b.instructor||"") : "") + "'>" +
+        dl("dl_inst", usedValues("instructor")) + "</div>" +
       "<div><label>Group size</label><input id='e_group' type='number' value='" +
         (b && b.groupSize ? b.groupSize : "") + "'></div>" +
-      "<div><label>Contact</label><input id='e_contact' value='" +
-        esc(b ? (b.contact||"") : "") + "'></div>" +
     "</div>" +
-    "<label>Link — a syllabus, a Teams meeting, a document (optional)</label>" +
-    "<input id='e_link' type='url' placeholder='https://\u2026' value='" +
-      esc(b ? (b.link||"") : "") + "'>" +
-    "<label>Setup notes (whole room)</label><input id='e_setup' value='" +
-      esc(b ? (b.setup||"") : "") + "'>" +
+    // The rest is real but rarely touched, so it folds away. Opened already
+    // when the booking being edited has something in it, so nothing is
+    // hidden from the person who put it there.
+    "<p style='margin:12px 0 0'><button type='button' class='btn ghost small' " +
+      "id='e_more'>" + (hasExtras(b) ? "Hide extras" : "More details\u2026") +
+      "</button></p>" +
+    "<div id='extraBlock'" + (hasExtras(b) ? "" : " hidden") + ">" +
+      "<div class='two' style='grid-template-columns:86px 1fr'>" +
+        "<div><label>Icon</label><input id='e_icon' maxlength='4' " +
+          "placeholder='&#129658;' value='" + esc(b ? (b.icon||"") : "") + "'></div>" +
+        "<div><label>Contact</label><input id='e_contact' value='" +
+          esc(b ? (b.contact||"") : "") + "'></div>" +
+      "</div>" +
+      "<label>Link — a syllabus, a Teams meeting, a document (optional)</label>" +
+      "<input id='e_link' type='url' placeholder='https://\u2026' value='" +
+        esc(b ? (b.link||"") : "") + "'>" +
+      "<label>Setup notes (whole room)</label><input id='e_setup' value='" +
+        esc(b ? (b.setup||"") : "") + "'>" +
+    "</div>" +
     "<div id='stationBlock'></div>" +
     "<div id='itemBlock'></div>" +
     "<div class='two'>" +
@@ -1962,6 +2050,14 @@ function editForm(b) {
       "<button class='btn ghost' id='e_cancel'>Cancel</button>" +
       (b ? "<button class='btn danger' id='e_del'>Delete</button>" : "") +
     "</p></div>";
+
+  const moreBtn = document.getElementById("e_more");
+  if (moreBtn) moreBtn.onclick = () => {
+    const box = document.getElementById("extraBlock");
+    const shut = box.hasAttribute("hidden");
+    if (shut) box.removeAttribute("hidden"); else box.setAttribute("hidden","");
+    moreBtn.textContent = shut ? "Hide extras" : "More details\u2026";
+  };
 
   // Station assignments live per room, so an event across several rooms
   // keeps a separate setup for each one.
@@ -2126,6 +2222,19 @@ function editForm(b) {
     };
   }
 
+  /* The text an item is listed and matched by. Room included because two
+     things can share a name in different rooms; the count is there so the
+     list answers "have we got enough" while it is open. */
+  const itemLabel = it => it.name +
+    (it.room ? " \u00b7 " + roomLabelOf(it.room) : "") +
+    " (" + (it.qty || 0) + ")";
+  const itemByLabel = t => {
+    const want = String(t || "").trim().toLowerCase();
+    if (!want) return null;
+    return inventory.find(it => itemLabel(it).toLowerCase() === want) ||
+           inventory.find(it => (it.name||"").toLowerCase() === want) || null;
+  };
+
   // equipment reservations for this booking
   let itemRows = (b && b.items) ? JSON.parse(JSON.stringify(b.items)) : [];
   function drawItems() {
@@ -2145,17 +2254,21 @@ function editForm(b) {
 
     host.innerHTML = "<label>Equipment reserved</label>" +
       itemRows.map((row,i) => {
-        const inv = itemById(row.id);
-        const other = itemBooked(row.id, openCell.date, b ? b.id : null);
+        // A row sits empty for a moment after "+ Reserve equipment", before
+        // anything has been typed in. itemById invents a zero-count stand-in
+        // for an unknown id, so without this an empty row claims to be
+        // overbooked.
+        const inv = row.id ? itemById(row.id) : null;
+        const other = inv ? itemBooked(row.id, openCell.date, b ? b.id : null) : 0;
         const total = other + (row.qty || 1) * Math.max(1, chosen.length);
-        const over  = total > (inv.qty || 0);
+        const over  = inv ? total > (inv.qty || 0) : false;
+        // A box you type into rather than a list you scroll: with a long
+        // inventory, "ear" beats hunting alphabetically. What is typed is
+        // matched back to a real item on change, so a typo cannot be saved.
         return "<div class='itemrow'>" +
-          "<select class='it_id' data-i='" + i + "'>" +
-            inventory.map(it => "<option value='" + it.id + "'" +
-              (it.id === row.id ? " selected" : "") + ">" + esc(it.name) +
-              " (" + (it.qty||0) + (it.room ? ", " + esc(roomLabelOf(it.room)) : "") +
-              ")</option>").join("") +
-          "</select>" +
+          "<input class='it_id' data-i='" + i + "' list='dl_inv' " +
+            "autocomplete='off' placeholder='type to find\u2026' value='" +
+            esc(inv ? itemLabel(inv) : "") + "'>" +
           "<input type='number' min='1' class='it_qty' data-i='" + i +
             "' value='" + (row.qty||1) + "'>" +
           (stations.length
@@ -2164,17 +2277,29 @@ function editForm(b) {
                 (row.station === st.label ? " selected" : "") + ">" +
                 esc(st.label) + "</option>").join("") + "</select>"
             : "") +
-          "<span class='avail " + (over ? "over" : "ok") + "'>" +
-            total + " of " + (inv.qty||0) + (over ? " — OVERBOOKED" : " that day") +
-          "</span>" +
+          (inv
+            ? "<span class='avail " + (over ? "over" : "ok") + "'>" +
+              total + " of " + (inv.qty||0) +
+              (over ? " — OVERBOOKED" : " that day") + "</span>"
+            : "<span class='avail'>pick an item</span>") +
           "<button class='btn ghost small it_del' data-i='" + i + "'>&times;</button>" +
           "</div>";
       }).join("") +
       "<button class='btn ghost small' id='itAdd'>+ Reserve equipment</button>" +
+      dl("dl_inv", inventory.map(itemLabel)) +
       "<button class='btn ghost small' id='itNew'>+ New item in inventory</button>";
 
     host.querySelectorAll(".it_id").forEach(e => e.onchange = () => {
-      itemRows[+e.dataset.i].id = e.value; drawItems(); });
+      const hit = itemByLabel(e.value);
+      if (!hit) {                       // typed something that is not an item
+        e.value = "";
+        e.placeholder = "no such item \u2014 type part of a name";
+        itemRows[+e.dataset.i].id = "";
+        return;
+      }
+      itemRows[+e.dataset.i].id = hit.id;
+      drawItems();
+    });
     host.querySelectorAll(".it_qty").forEach(e => e.onchange = () => {
       itemRows[+e.dataset.i].qty = parseInt(e.value,10) || 1; drawItems(); });
     host.querySelectorAll(".it_st").forEach(e => e.onchange = () => {
@@ -2183,7 +2308,9 @@ function editForm(b) {
       itemRows.splice(+e.dataset.i,1); drawItems(); });
     const add = document.getElementById("itAdd");
     if (add) add.onclick = () => {
-      itemRows.push({ id: inventory[0].id, qty: 1, station: "" }); drawItems(); };
+      // Blank, so the box opens ready to be typed into rather than
+      // silently reserving whatever happens to be first alphabetically.
+      itemRows.push({ id: "", qty: 1, station: "" }); drawItems(); };
     const nw = document.getElementById("itNew");
     if (nw) nw.onclick = () => quickAddItem(drawItems);
   }
@@ -2390,7 +2517,7 @@ setInterval(() => {
   // -- which is what the wall display wants and a desk does not.
   const back = settings.browseResetSec;
   if (browseShift && back > 0 && Date.now() - browseAt > back * 1000)
-    browse(0);
+    browse(0);   // browse() clears the stored week too
   if (!rotating || browseShift) return;
   if (settings.layout === "multi") return;   // nothing to rotate in wall mode
   const every = (settings.rotateSec || 25) * 1000;
@@ -2416,7 +2543,10 @@ setInterval(() => {
   const graceMs = (settings.offlineGraceMin || 5) * 60 * 1000;
   const stale = cacheSince && (Date.now() - cacheSince > graceMs);
   document.getElementById("offline").style.display = stale ? "block" : "none";
-  if (iso(new Date()) !== startDay && !overlay.classList.contains("on")) location.reload();
+  if (iso(new Date()) !== startDay && !overlay.classList.contains("on")) {
+    try { sessionStorage.removeItem(BROWSE_KEY); } catch (e) {}
+    location.reload();
+  }
 }, 30000);
 </script>
 </body>

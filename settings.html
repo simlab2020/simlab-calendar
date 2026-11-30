@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="build" content="2026-11-30-nav">
 <title>Sim Lab Calendar - Display Settings</title>
 <style>
       .brkhead, .brk { display:grid; gap:6px; align-items:center;
@@ -75,6 +76,7 @@
   <nav class="navbar">
     <a href="display.html">Week board</a>
     <a href="floor.html">Floor view</a>
+    <a href="inventory.html">Inventory</a>
     <a href="edit.html">Edit schedule</a>
     <a href="settings.html" class="here">Settings</a>
   </nav>
@@ -112,7 +114,12 @@
         <label><input type="checkbox" id="s_skip"> Skip empty weeks when rotating</label>
         <label><input type="checkbox" id="s_nav"> Show the week arrows (anyone can browse)</label>
         <label>Seconds before browsing snaps back to this week</label>
-        <input id="s_reset" type="number" min="15" max="900">
+        <input id="s_reset" type="number" min="0" max="900">
+        <p class="hint" style="margin-top:4px">
+          <b>0 means never</b> &mdash; once somebody pages to a week the board
+          stays on it until they tap <b>Today</b>. Give it a number of seconds
+          only if this screen hangs on a wall and should find its own way back.
+        </p>
         <label><input type="checkbox" id="s_admin"> Show the gear and sign-in buttons on the board</label>
       </div>
     </div>
@@ -349,6 +356,23 @@
     </p>
   </dialog>
 
+  <div class="panel">
+    <h2 style="margin-top:0">Backup</h2>
+    <p class="hint">
+      Everything the board knows &mdash; rooms, bookings, skills, equipment,
+      comments, setup progress, these settings and the 3D lab &mdash; lives in
+      one place online with no second copy. This writes all of it to a single
+      dated file. Keep it somewhere that is not this account: OneDrive, a
+      flash drive, anywhere. Once a month is plenty, and once before anything
+      you are not sure about.
+    </p>
+    <p>
+      <button id="backupBtn">Download a backup</button>
+      <span id="backupMsg" class="hint"></span>
+    </p>
+    <p class="hint" id="buildTag"></p>
+  </div>
+
   <div id="save">
     <button id="saveBtn">Save changes</button>
     <button class="ghost" id="reset">Reset to defaults</button>
@@ -362,7 +386,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection, query,
-         orderBy, getDocs, updateDoc }
+         orderBy, getDocs, updateDoc, getDocsFromServer }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, DEFAULT_SETTINGS } from "./firebase-config.js";
 
@@ -402,6 +426,9 @@ const THEME_FIELDS = [
 let settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
 let rooms = [], roomStations = {};
 let inventory = [], invDeleted = [];
+/* Storage spots are pinned on the map, not here -- a pin needs somewhere to
+   point at. This page only assigns things to them. */
+let spots = [];
 let skills = [], skDeleted = [], skEditing = null;
 
 $("signin").onclick = async () => {
@@ -429,6 +456,8 @@ async function load() {
              .sort((a,b) => (a.name||"").localeCompare(b.name||""));
   skDeleted = [];
 
+  const sp = await getDocs(collection(db,"spots"));
+  spots = sp.docs.map(d => ({id:d.id, ...d.data()}));
   const iv = await getDocs(collection(db,"inventory"));
   inventory = iv.docs.map(d => ({id:d.id, ...d.data()}))
                 .sort((a,b) => (a.name||"").localeCompare(b.name||""));
@@ -474,7 +503,8 @@ function draw() {
                               ? settings.watermarkOpacity : 8;
   $("s_wmsz").value       = settings.watermarkSize || 55;
   $("s_nav").checked      = settings.showNavButtons !== false;
-  $("s_reset").value      = settings.browseResetSec || 120;
+  $("s_reset").value      = settings.browseResetSec == null
+                              ? 0 : settings.browseResetSec;
   $("s_fit").checked      = settings.fitToScreen !== false;
   $("s_admin").checked    = settings.showAdminButtons !== false;
 
@@ -667,6 +697,7 @@ function drawInventory() {
   const roomOpts = rooms.map(r => "<option value='" + r.id + "'>" +
                     (r.label || r.id) + "</option>").join("");
   tb.innerHTML = "<tr><th>Item</th><th>How many</th><th>Kept in</th>" +
+                 "<th>On what</th><th>Where exactly</th>" +
                  "<th>Reorder at</th><th>Notes</th><th></th></tr>";
   inventory.forEach((it,i) => {
     const tr = document.createElement("tr");
@@ -677,6 +708,11 @@ function drawInventory() {
         "' value='" + (it.qty != null ? it.qty : 1) + "' style='width:70px'></td>" +
       "<td><select class='i_room' data-i='" + i + "' style='width:110px'>" +
         "<option value=''>— anywhere —</option>" + roomOpts + "</select></td>" +
+      "<td><select class='i_spot' data-i='" + i + "' style='width:120px' " +
+        "title='Pin storage spots on the Board map first'></select></td>" +
+      "<td><input type='text' class='i_where' data-i='" + i + "' value='" +
+        esc(it.where||"") + "' style='width:120px' " +
+        "placeholder='3rd bin, top drawer'></td>" +
       "<td><input type='number' min='0' class='i_par' data-i='" + i +
         "' value='" + (it.par != null ? it.par : 0) + "' style='width:70px' " +
         "title='Flag as low when the count drops to this'></td>" +
@@ -691,8 +727,30 @@ function drawInventory() {
     e.oninput = () => inventory[+e.dataset.i].qty = parseInt(e.value,10) || 0);
   tb.querySelectorAll(".i_room").forEach(e => {
     e.value = inventory[+e.dataset.i].room || "";
-    e.onchange = () => inventory[+e.dataset.i].room = e.value;
+    e.onchange = () => {
+      inventory[+e.dataset.i].room = e.value;
+      inventory[+e.dataset.i].spotId = "";   // the old shelf is in the old room
+      drawInventory();
+    };
   });
+  // A spot only makes sense inside the room the item is kept in.
+  tb.querySelectorAll(".i_spot").forEach(e => {
+    const it = inventory[+e.dataset.i];
+    const mine = spots.filter(sp => sp.roomId === it.room)
+                      .sort((a,b) => (a.name||"").localeCompare(b.name||""));
+    e.innerHTML = !it.room
+      ? "<option value=''>pick a room first</option>"
+      : (mine.length
+          ? "<option value=''>— not placed —</option>" +
+            mine.map(sp => "<option value='" + sp.id + "'>" +
+                           esc(sp.name||"spot") + "</option>").join("")
+          : "<option value=''>none pinned in that room</option>");
+    e.disabled = !it.room || !mine.length;
+    e.value = it.spotId || "";
+    e.onchange = () => inventory[+e.dataset.i].spotId = e.value;
+  });
+  tb.querySelectorAll(".i_where").forEach(e =>
+    e.oninput = () => inventory[+e.dataset.i].where = e.value);
   tb.querySelectorAll(".i_par").forEach(e =>
     e.oninput = () => inventory[+e.dataset.i].par = parseInt(e.value,10) || 0);
   tb.querySelectorAll(".i_note").forEach(e =>
@@ -707,7 +765,7 @@ function drawInventory() {
 }
 
 $("invAdd").onclick = () => {
-  inventory.push({ name:"", qty:1, room:"", par:0, notes:"" });
+  inventory.push({ name:"", qty:1, room:"", spotId:"", where:"", par:0, notes:"" });
   drawSkills();
   drawInventory();
 };
@@ -842,7 +900,8 @@ $("saveBtn").onclick = async () => {
     watermarkOpacity: parseInt($("s_wmo").value,10) || 0,
     watermarkSize: parseInt($("s_wmsz").value,10) || 55,
     showNavButtons: $("s_nav").checked,
-    browseResetSec: parseInt($("s_reset").value,10) || 120,
+    // 0 is a real answer here, so it cannot fall through to a default.
+    browseResetSec: Math.max(0, parseInt($("s_reset").value,10) || 0),
     fitToScreen: $("s_fit").checked,
     showAdminButtons: $("s_admin").checked,
     colors: readPalette(),
@@ -864,8 +923,12 @@ $("saveBtn").onclick = async () => {
   }
   for (const it of inventory) {
     if (!(it.name||"").trim()) continue;
+    // Every field, because this writes the whole document: anything left
+    // out here is erased, including spots assigned over on the Board map.
     const payload = { name: it.name.trim(), qty: it.qty || 0,
                       room: (it.room||"").trim(), par: it.par || 0,
+                      spotId: (it.spotId||"").trim(),
+                      where: (it.where||"").trim(),
                       category: (it.category||"").trim(),
                       notes: (it.notes||"").trim() };
     if (it.id) await setDoc(doc(db,"inventory",it.id), payload);
@@ -902,6 +965,62 @@ $("reset").onclick = async () => {
   draw();
   $("status").textContent = "Defaults loaded — click Save to apply them.";
 };
+
+/* ---- backup ---------------------------------------------------------
+   Every collection, read straight through and written to one file. Plain
+   JSON rather than a zip, so it can be opened and read by eye, and so the
+   import pages can take pieces of it back. Reads come from the server, not
+   the local cache, so a backup is never a copy of something stale. */
+const BACKUP_COLLECTIONS = ["rooms", "bookings", "skills", "inventory",
+                            "spots", "dayNotes", "boardNotes", "setup"];
+const SETTINGS_DOCS = ["display", "floorplan", "lab"];
+
+document.getElementById("backupBtn").onclick = async () => {
+  const btn = document.getElementById("backupBtn");
+  const msg = document.getElementById("backupMsg");
+  btn.disabled = true;
+  msg.textContent = "Reading...";
+  const out = { takenAt: new Date().toISOString(),
+                takenBy: (auth.currentUser || {}).email || "not signed in",
+                project: firebaseConfig.projectId, settings: {} };
+  try {
+    for (const name of BACKUP_COLLECTIONS) {
+      msg.textContent = "Reading " + name + "...";
+      const snap = await getDocsFromServer(collection(db, name));
+      const bag = {};
+      snap.forEach(d => { bag[d.id] = d.data(); });
+      out[name] = bag;
+    }
+    for (const id of SETTINGS_DOCS) {
+      const d = await getDoc(doc(db, "settings", id));
+      if (d.exists()) out.settings[id] = d.data();
+    }
+  } catch (e) {
+    msg.textContent = "Could not finish: " + e.message;
+    btn.disabled = false;
+    return;
+  }
+  const counts = BACKUP_COLLECTIONS
+    .map(n => Object.keys(out[n] || {}).length + " " + n).join(", ");
+  const text = JSON.stringify(out, null, 1);
+  const stamp = new Date().toISOString().slice(0,10);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], {type:"application/json"}));
+  a.download = "simlab-backup-" + stamp + ".json";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  msg.textContent = "Saved " + Math.round(text.length/1024) + " KB -- " + counts + ".";
+  btn.disabled = false;
+};
+
+/* Which build is actually live. Reading it off the page beats hunting for
+   it in the browser console after every upload. */
+{
+  const m = document.querySelector('meta[name="build"]');
+  document.getElementById("buildTag").textContent =
+    "This page is build " + ((m && m.content) || "unknown") + ".";
+}
 </script>
 </body>
 </html>

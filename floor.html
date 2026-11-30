@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sim Lab - Floor View</title>
-<meta name="build" content="2026-11-19-walls">
+<meta name="build" content="2026-11-30-nav">
 <style>
   :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
           --fg:#fff; --muted:#8fb3cc; --note:#ffd9a0; }
@@ -211,6 +211,46 @@
     #wrap { flex-direction:column; }
     #side { width:auto; max-height:40vh; border-left:0; border-top:1px solid var(--line); }
   }
+
+/* ---- storage pins ------------------------------------------------- */
+#findBox { position:relative; }
+#find { width:170px; padding:4px 8px; border-radius:6px;
+        border:1px solid #2e4761; background:#0f1d2c; color:#dbe7f2;
+        font-size:13px; }
+#find:focus { outline:none; border-color:#4a8fd0; }
+#findOut { display:none; position:absolute; z-index:40; top:30px; left:0;
+           width:310px; max-height:60vh; overflow:auto; background:#13243a;
+           border:1px solid #2e4761; border-radius:8px;
+           box-shadow:0 10px 26px rgba(0,0,0,.5); }
+#findOut .hit { padding:7px 10px; cursor:pointer; border-bottom:1px solid #1d3049;
+                font-size:13px; line-height:1.35; }
+#findOut .hit:last-child { border-bottom:0; }
+#findOut .hit:hover { background:#1b304a; }
+#findOut .hit b { color:#eaf2fa; }
+#findOut .hit span { color:#8fb3cc; }
+#findOut .none { padding:9px 10px; color:#8fb3cc; font-size:13px; }
+#findOut .goes { display:flex; gap:6px; margin-top:6px; }
+#findOut .goes button { padding:3px 9px; font-size:12px; border-radius:6px;
+  border:1px solid #2e4761; background:#1b3049; color:#dbe7f2; cursor:pointer; }
+#findOut .goes button:hover { background:#24415f; border-color:#4a8fd0; }
+.pin circle { fill:#e0b36a; stroke:#3a2d14; stroke-width:1.5; }
+.pin text { text-anchor:middle; font:600 12px system-ui, sans-serif;
+            fill:#2a2110; pointer-events:none; }
+.pin .plab { font:600 13px system-ui, sans-serif; fill:#f0d9a8;
+             paint-order:stroke; stroke:#0d1b2a; stroke-width:3px; }
+.pin.hot circle { fill:#ffd98a; stroke:#fff; stroke-width:2.5px; }
+.pin.hot .plab { fill:#fff3d6; }
+.spotcard .sline { display:flex; justify-content:space-between; gap:10px;
+                   padding:3px 0 2px; border-top:1px solid #23394f;
+                   font-size:13px; }
+.spotcard .sline:first-of-type { border-top:0; }
+.spotcard select, .spotcard input.whereIn,
+.loosecard select, .loosecard input.whereIn {
+  font-size:12px; padding:2px 4px; max-width:132px; }
+#placing { position:absolute; z-index:30; left:50%; transform:translateX(-50%);
+           top:12px; background:#e0b36a; color:#22303c; font-weight:600;
+           padding:7px 14px; border-radius:20px; font-size:14px;
+           box-shadow:0 6px 18px rgba(0,0,0,.4); }
 </style>
 </head>
 <body>
@@ -221,6 +261,7 @@
   <nav class="navbar">
     <a href="display.html">Week</a>
     <a href="floor.html" class="here">Floor</a>
+    <a href="inventory.html">Inventory</a>
     <a href="edit.html">Edit</a>
     <a href="settings.html">Settings</a>
   </nav>
@@ -234,14 +275,13 @@
   <label class="tgl" title="Chairs, computers, shelves and the rest">
     <input type="checkbox" id="showProps" checked> Furniture
   </label>
-  <label class="tgl" title="Tap any door to open or shut it on its own">
-    Doors
-    <select id="doorMode" style="width:auto;padding:2px 4px">
-      <option value="auto" selected>open as you reach them</option>
-      <option value="shut">all shut</option>
-      <option value="open">all open</option>
-    </select>
+  <label class="tgl" title="Shelves, cabinets and bins you have pinned">
+    <input type="checkbox" id="showSpots" checked> Storage
   </label>
+  <div id="findBox">
+    <input id="find" placeholder="Find an item…" autocomplete="off">
+    <div id="findOut"></div>
+  </div>
   <div id="when">
     <button id="prev" title="Previous day">&#8249;</button>
     <input type="date" id="date">
@@ -301,7 +341,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
          memoryLocalCache, collection, doc, query, where, onSnapshot,
-         updateDoc, addDoc, setDoc, serverTimestamp }
+         updateDoc, addDoc, setDoc, deleteDoc, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -332,6 +372,12 @@ const iso = d => d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0")
 const addDays = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
 
 let rooms = [], bookings = [], inventory = [], skills = [], plan = null;
+/* Storage spots: a named place inside a room -- "Shelf B", "Cabinet 2",
+   "Bin under the window" -- pinned once and shared by everything kept there.
+   rx and ry are fractions of the room's footprint rather than map
+   coordinates, so a pin stays on its shelf if the floor plan is ever
+   reimported at a different scale or the room is moved. */
+let spots = [], showSpots = true, spotHi = null, placing = null;
 let stationOpen = null;
 let colors = FALLBACK_COLORS, settings = DEFAULT_SETTINGS;
 let day = iso(new Date()), slot = "", picked = null;
@@ -343,6 +389,12 @@ onSnapshot(collection(db,"rooms"), snap => {
             .sort((a,b) => (a.order||0) - (b.order||0));
   draw();
 }, e => console.error("rooms:", e));
+
+onSnapshot(collection(db,"spots"), snap => {
+  if (snap.metadata.fromCache && snap.empty && spots.length) return;
+  spots = snap.docs.map(d => ({id:d.id, ...d.data()}));
+  draw();
+}, e => console.error("spots:", e));
 
 onSnapshot(collection(db,"inventory"), snap => {
   if (snap.metadata.fromCache && snap.empty && inventory.length) return;
@@ -411,9 +463,45 @@ function safeUrl(u) {
 }
 
 const roomOf = id => rooms.find(r => r.id === id) || null;
-const roomLabelOf = id => (rooms.find(r => r.id === id) || {}).label || id;
+/* Storage, staff rooms and the like are on the floor plan but not on the
+   board -- nobody books them. They are also where most of the equipment
+   actually lives, so they can hold spots and open in the panel. */
+const planRoomOf = id => (plan && plan.rooms.find(p => p.id === id)) || null;
+const roomLabelOf = id => {
+  const r = rooms.find(x => x.id === id);
+  if (r) return r.label || id;
+  const pr = planRoomOf(id);
+  return pr ? (pr.id || id) : id;
+};
+const roomSubOf = id => {
+  const r = rooms.find(x => x.id === id);
+  if (r) return r.roomName || "";
+  const pr = planRoomOf(id);
+  return pr ? (pr.name || "") : "";
+};
 const itemLow = it => !!it.par && (it.qty || 0) <= it.par;
 const keptIn = id => inventory.filter(i => i.room === id);
+const spotsIn = id => spots.filter(sp => sp.roomId === id)
+                           .sort((a,b) => (a.name||"").localeCompare(b.name||""));
+const itemsAt = sid => inventory.filter(i => i.spotId === sid);
+const spotOf  = sid => spots.find(sp => sp.id === sid) || null;
+
+/* The footprint a board room sits in. 126 A and 126 B share one. */
+function printOf(roomId) {
+  if (!plan) return null;
+  const r = roomOf(roomId);
+  if (r && r.geom)
+    return plan.rooms.find(p => p.x1 === r.geom.x1 && p.y1 === r.geom.y1 &&
+                                p.x2 === r.geom.x2 && p.y2 === r.geom.y2) || null;
+  return planRoomOf(roomId);   // a storage room, straight off the plan
+}
+/* Where a pin lands on the map. */
+function pinXY(sp) {
+  const pr = printOf(sp.roomId);
+  if (!pr) return null;
+  return { x: pr.x1 + (sp.rx == null ? .5 : sp.rx) * (pr.x2 - pr.x1),
+           y: pr.y1 + (sp.ry == null ? .5 : sp.ry) * (pr.y2 - pr.y1) };
+}
 const inSlot = b => !slot || (b.block || "") === slot;
 const bookingsFor = id => bookings.filter(b => b.roomId === id && inSlot(b));
 
@@ -492,7 +580,7 @@ function draw() {
     const w = cell.w, h = cell.h;
 
     g += "<rect class='rm " + (bookable ? "book" : "off") + "' data-id='" +
-         (r ? r.id : "") + "' x='" + cell.x + "' y='" + cell.y + "' width='" + w +
+         esc(r ? r.id : pr.id) + "' style='cursor:pointer' x='" + cell.x + "' y='" + cell.y + "' width='" + w +
          "' height='" + h + "'" + (st.fill ? " style='fill:" + st.fill + "'" : "") +
          " rx='4'></rect>";
 
@@ -593,14 +681,69 @@ function draw() {
            (cell.x + w/2) + "' y='" + (cell.y + fs*2 + 10) + "'>" +
            esc(sub) + "</text>";
   }
+  /* Storage pins, drawn last so they sit over the furniture. Only the room
+     in the panel and whatever a search turned up, or the map becomes a field
+     of markers nobody can read. */
+  if (showSpots) {
+    const hiRoom = spotHi ? (spotOf(spotHi) || {}).roomId : null;
+    const seen = {};   // how many pins this room has had, for staggering
+    for (const sp of spots) {
+      if (sp.roomId !== picked && sp.roomId !== hiRoom) continue;
+      const at = pinXY(sp);
+      if (!at) continue;
+      const n = itemsAt(sp.id).length, hot = sp.id === spotHi;
+      const pr2 = printOf(sp.roomId) || {x1:0,x2:0,y1:0,y2:0};
+      const rw = pr2.x2 - pr2.x1, rh = pr2.y2 - pr2.y1;
+      // A storage room can be small and hold three or four pins. Naming every
+      // one of them turns into a pile of overlapping text, so in a tight room
+      // only the pin being looked at is labelled; the rest are numbered and
+      // named in the panel beside the map.
+      const fs = Math.max(9, Math.min(13, Math.min(rw, rh) * 0.085));
+      const r0 = Math.max(8, Math.min(14, Math.min(rw, rh) * 0.075));
+      const rad = hot ? r0 + 4 : r0;
+      // Two racks on opposite walls of a narrow room put their names on the
+      // same line and turn it to mush, so the labels alternate above and
+      // below, and a long name is cut to what the room can carry.
+      const seat = (seen[sp.roomId] = (seen[sp.roomId] || 0) + 1) - 1;
+      const room = Math.max(6, Math.floor(rw / (fs * 0.56)));
+      let t = sp.name || "spot";
+      if (t.length > room) t = t.slice(0, room - 1).trim() + "\u2026";
+      const ly = (seat % 2 === 0) ? (at.y - rad - 5) : (at.y + rad + fs + 1);
+      const lab = "<text class='plab' style='font-size:" + fs.toFixed(1) +
+            "px' x='" + at.x + "' y='" + ly + "'>" + esc(t) + "</text>";
+      g += "<g class='pin" + (hot ? " hot" : "") + "' data-spot='" +
+           esc(sp.id) + "' style='cursor:pointer'>" +
+           "<title>" + esc(sp.name || "spot") + " \u2014 " + n +
+           (n === 1 ? " item" : " items") + "</title>" +
+           "<circle cx='" + at.x + "' cy='" + at.y + "' r='" + rad +
+           "'></circle>" +
+           "<text style='font-size:" + (rad * 0.95).toFixed(1) + "px' x='" +
+           at.x + "' y='" + (at.y + rad * 0.36) + "'>" + n + "</text>" +
+           lab + "</g>";
+    }
+  }
+
   svg.innerHTML = g;
 
+  svg.querySelectorAll("g.pin").forEach(el => el.onclick = ev => {
+    ev.stopPropagation();
+    const sp = spotOf(el.dataset.spot);
+    if (!sp) return;
+    spotHi = sp.id;
+    stationOpen = null; ckOpen = null; picked = sp.roomId;
+    side(); draw();
+    const card = document.querySelector("[data-spot='" + CSS.escape(sp.id) + "'].card");
+    if (card) card.scrollIntoView({ block:"center", behavior:"smooth" });
+  });
   svg.querySelectorAll("rect.stn-hit").forEach(el => el.onclick = ev => {
     ev.stopPropagation();
     openStation(el.dataset.room, el.dataset.st);
   });
-  svg.querySelectorAll("rect.book").forEach(el => el.onclick = () => {
-    stationOpen = null; ckOpen = null; picked = el.dataset.id; side();
+  svg.querySelectorAll("rect.book, rect.off").forEach(el => el.onclick = () => {
+    if (!el.dataset.id) return;
+    stationOpen = null; ckOpen = null; spotHi = null;
+    picked = el.dataset.id; side();
+    if (!roomOf(picked)) draw();   // storage rooms need their pins drawn
   });
   // Repaint the panel for the new data, but stay on whatever the person has
   // open. Redrawing straight back to the room list threw away a half-finished
@@ -613,7 +756,7 @@ function draw() {
 /* ---------- side panel ---------- */
 function side() {
   const r = roomOf(picked);
-  if (!r) return;
+  if (!r) { sideStorage(picked); return; }
   const bk = bookingsFor(r.id);
   const use = stationUse(r.id);
   let h = "<h2>" + esc(r.label || r.id) + "</h2>" +
@@ -668,16 +811,7 @@ function side() {
        "<button class='btn2 small ghost' data-add='trainer'>+ Trainer</button>" +
        "<button class='btn2 small ghost' id='skLib'>Skills</button></p>";
 
-  const kept = keptIn(r.id);
-  if (kept.length) {
-    h += "<h2 style='font-size:15px;margin-top:16px'>Kept in this room</h2>";
-    h += kept.map(it => "<div class='card' style='border-left-color:" +
-      (itemLow(it) ? "#ff9e9e" : "#4a6a88") + "'><b>" + esc(it.name) + "</b> " +
-      "<span class='when2'>" + (it.qty||0) + " on hand" +
-      (it.par ? ", reorder at " + it.par : "") + "</span>" +
-      (itemLow(it) ? "<span class='st sup'>Running low</span>" : "") +
-      "</div>").join("");
-  }
+  h += storageHTML(r.id);
 
   // Anything this room's bookings need that lives somewhere else.
   const away = [];
@@ -920,10 +1054,10 @@ function buildWorld() {
     orbit.framed = true;
   }
 
-  // Everything structural -- floors, walls, doors, signs, furniture, the
-  // model's own labels -- is built by model3d.js, which is a port of the
-  // model's own drawing code. Anything the board adds on top of that (booking
-  // colours, the per-column room names) is layered on afterwards.
+  // This page draws the flat plan only: room outlines, furniture and labels
+  // from the imported floor plan. The building itself -- walls, doors,
+  // ceilings, the walk-through -- lives in floor3d.html, which runs the lab
+  // model's own code rather than a copy of it.
   const tintOf = {};
   const colOf = {};
   for (const pr of plan.rooms) {
@@ -1426,15 +1560,30 @@ document.getElementById("showBook").onchange = e => {
 
 // Chairs, computers, shelves and the rest. On by default; off when the map is
 // wanted as a plain booking grid.
-document.getElementById("doorMode").onchange = e => {
-  doorMode = e.target.value;
-  // Going back to a blanket setting clears anything tapped open by hand.
-  doors3.forEach(d => d.held = null);
-};
+// The doors control lived here when this page still had a walk-through.
+// That moved to floor3d.html, so the picker went with it; doorMode stays at
+// its default for the 3D code that is still in the file.
 
 document.getElementById("showProps").onchange = e => {
   showProps = e.target.checked;
   if (mode === "map") draw(); else buildWorld();
+};
+document.getElementById("showSpots").onchange = e => {
+  showSpots = e.target.checked;
+  draw();
+};
+$("find").oninput = paintFind;
+$("find").onfocus = paintFind;
+// Clicking anywhere else puts the results away.
+document.addEventListener("click", e => {
+  const box = $("findBox");
+  if (box && !box.contains(e.target)) $("findOut").style.display = "none";
+});
+$("find").onkeydown = e => {
+  if (e.key !== "Escape") return;
+  $("find").value = "";
+  $("findOut").style.display = "none";
+  $("find").blur();
 };
 
 
@@ -1702,7 +1851,281 @@ function bindCkStrips() {
                             : signInPanel(() => side()));
   const lib = $("skLib");
   if (lib) lib.onclick = () => skillSheet(null, null, null);
+  bindSpots(host);
 }
+
+/* ---------- what is kept where ----------
+   Grouped by the shelf or cabinet it sits on. A spot is pinned once;
+   everything assigned to it inherits that pin, so finding the ear models
+   means finding Shelf B. Written as its own function because storage rooms
+   get this panel and nothing else -- no beds, no bookings. */
+function storageHTML(roomId) {
+  const kept = keptIn(roomId);
+  const sps  = spotsIn(roomId);
+  if (!kept.length && !sps.length && !user) return "";
+
+  const esel = (it, sid) => "<select data-assign='" + esc(it.id) + "'>" +
+      "<option value=''>not placed</option>" +
+      sps.map(sp => "<option value='" + esc(sp.id) + "'" +
+        (it.spotId === sp.id ? " selected" : "") + ">" +
+        esc(sp.name) + "</option>").join("") + "</select>";
+  const wfield = it => "<input class='whereIn' data-where='" + esc(it.id) +
+      "' value='" + esc(it.where || "") + "' placeholder='shelf, bin, drawer'>";
+
+  let h = "<h2 style='font-size:15px;margin-top:16px'>Where things are kept" +
+      (user ? "<button class='btn2 small ghost' id='addSpot' " +
+              "style='float:right'>+ Storage spot</button>" : "") + "</h2>";
+
+  if (!sps.length)
+    h += "<p class='empty'>Nothing pinned in this room yet" +
+         (user ? " \u2014 add a storage spot, then tap the map to place it." : ".") +
+         "</p>";
+
+  h += sps.map(sp => {
+    const its = itemsAt(sp.id);
+    // Anything in the inventory that is not already on this shelf, so a thing
+    // can be moved here from another room without a trip to Settings.
+    const elsewhere = user ? inventory.filter(it => it.spotId !== sp.id) : [];
+    return "<div class='card spotcard' data-spot='" + esc(sp.id) + "'" +
+      (sp.id === spotHi ? " style='border-left-color:#ffd98a'" : "") + ">" +
+      "<b>" + esc(sp.name) + "</b> <span class='when2'>" + its.length +
+      (its.length === 1 ? " item" : " items") + "</span>" +
+      (sp.notes ? "<div class='st'>" + esc(sp.notes) + "</div>" : "") +
+      (its.length ? its.map(it =>
+        "<div class='sline'><span>" + esc(it.name) +
+        (it.where ? " <span class='when2'>" + esc(it.where) + "</span>" : "") +
+        "</span><span class='when2'>" + (it.qty || 0) + "</span></div>").join("")
+       : "<div class='sline'><span class='when2'>nothing assigned here yet" +
+         "</span></div>") +
+      (user ? "<div class='sline'><select data-put='" + esc(sp.id) + "'>" +
+        "<option value=''>add something here\u2026</option>" +
+        elsewhere.map(it => "<option value='" + esc(it.id) + "'>" +
+          esc(it.name) + (it.room && it.room !== roomId
+            ? " (from " + esc(roomLabelOf(it.room)) + ")" : "") +
+          "</option>").join("") + "</select></div>" +
+        "<p style='margin:7px 0 0'>" +
+        "<button class='btn2 small ghost' data-move='" + esc(sp.id) + "'>Move pin</button>" +
+        "<button class='btn2 small ghost' data-rensp='" + esc(sp.id) + "'>Rename</button>" +
+        "<button class='btn2 small ghost' data-delsp='" + esc(sp.id) + "'>Remove</button>" +
+        "</p>" : "") + "</div>";
+  }).join("");
+
+  const loose = kept.filter(it => !it.spotId || !spotOf(it.spotId));
+  if (loose.length) {
+    h += "<h2 style='font-size:14px;margin-top:14px'>In this room, not placed</h2>";
+    h += loose.map(it => "<div class='card loosecard' style='border-left-color:" +
+      (itemLow(it) ? "#ff9e9e" : "#4a6a88") + "'><b>" + esc(it.name) + "</b> " +
+      "<span class='when2'>" + (it.qty||0) + " on hand" +
+      (it.par ? ", reorder at " + it.par : "") + "</span>" +
+      (itemLow(it) ? "<span class='st sup'>Running low</span>" : "") +
+      (user && sps.length
+        ? "<div class='sline'>" + esel(it) + wfield(it) + "</div>" : "") +
+      "</div>").join("");
+  }
+  // Fine detail for things already on a shelf: which bin, which drawer.
+  const placed = kept.filter(it => it.spotId && spotOf(it.spotId));
+  if (user && placed.length) {
+    h += "<h2 style='font-size:14px;margin-top:14px'>Move or label</h2>";
+    h += placed.map(it => "<div class='card loosecard'><b>" + esc(it.name) +
+      "</b><div class='sline'>" + esel(it) + wfield(it) + "</div></div>").join("");
+  }
+  return h;
+}
+
+/* A room that is on the floor plan but not on the board: storage, staff
+   rooms, the laundry. No beds and nothing to book, so the panel is the
+   storage list and that is all. */
+function sideStorage(roomId) {
+  const pr = planRoomOf(roomId);
+  if (!pr) return false;
+  const sub = roomSubOf(roomId);
+  let h = "<h2>" + esc(roomLabelOf(roomId)) + "</h2>" +
+          "<div class='sub'>" + esc(sub || "not a bookable room") + "</div>";
+  const body = storageHTML(roomId);
+  h += body || "<p class='empty' style='margin-top:14px'>Nothing is recorded " +
+       "as kept in here yet. Sign in to pin a shelf or cabinet.</p>";
+  $("side").innerHTML = h;
+  bindCkStrips();
+  return true;
+}
+
+/* ---------- finding something ----------
+   Typing part of a name answers the only question anyone actually has:
+   which room, which shelf. Spot names match too, so "shelf b" lists what
+   is on it. */
+function findHits(q) {
+  q = q.trim().toLowerCase();
+  if (!q) return [];
+  const out = [];
+  for (const it of inventory) {
+    const sp = spotOf(it.spotId);
+    const hay = [it.name, it.where, it.notes, sp && sp.name,
+                 roomLabelOf(it.room)].filter(Boolean).join(" ").toLowerCase();
+    if (hay.includes(q)) out.push({ it, sp });
+  }
+  out.sort((a, b) => {
+    const an = (a.it.name||"").toLowerCase(), bn = (b.it.name||"").toLowerCase();
+    const ai = an.startsWith(q) ? 0 : 1, bi = bn.startsWith(q) ? 0 : 1;
+    return ai - bi || an.localeCompare(bn);
+  });
+  return out.slice(0, 20);
+}
+
+function paintFind() {
+  const box = $("findOut"), q = $("find").value;
+  const hits = findHits(q);
+  if (!q.trim()) { box.style.display = "none"; box.innerHTML = ""; return; }
+  box.style.display = "block";
+  if (!hits.length) {
+    box.innerHTML = "<div class='none'>Nothing in the inventory matches that.</div>";
+    return;
+  }
+  box.innerHTML = hits.map((hit, i) => {
+    const it = hit.it, sp = hit.sp;
+    const place = !it.room ? "no room recorded"
+      : esc(roomLabelOf(it.room)) + (sp ? " \u00b7 " + esc(sp.name) : " \u00b7 not placed");
+    return "<div class='hit' data-i='" + i + "'><b>" + esc(it.name) + "</b>" +
+      " <span>\u00d7" + (it.qty || 0) + "</span><br><span>" + place +
+      (it.where ? " \u00b7 " + esc(it.where) : "") + "</span>" +
+      (hit.sp ? "<span class='goes'>" +
+        "<button data-go='orb' data-s='" + esc(hit.sp.id) + "'>Show in 3D</button>" +
+        "<button data-go='walk' data-s='" + esc(hit.sp.id) + "'>Walk me there</button>" +
+        "</span>" : "") + "</div>";
+  }).join("");
+  // Straight through to the 3D page, which picks the pin up from the address.
+  box.querySelectorAll("[data-go]").forEach(el => el.onclick = ev => {
+    ev.stopPropagation();
+    location.href = "./floor3d.html#spot=" +
+      encodeURIComponent(el.dataset.s) + "&go=" + el.dataset.go;
+  });
+  box.querySelectorAll(".hit").forEach(el => el.onclick = () => {
+    const hit = hits[+el.dataset.i];
+    if (!hit) return;
+    box.style.display = "none";
+    $("find").value = "";
+    if (!hit.it.room) { alert("No room is recorded for " + hit.it.name +
+      ". Set one in Settings, under Equipment inventory."); return; }
+    stationOpen = null; ckOpen = null;
+    picked = hit.it.room;
+    spotHi = hit.sp ? hit.sp.id : null;
+    side(); draw();
+    const card = document.querySelector(".spotcard[data-spot='" +
+      (hit.sp ? CSS.escape(hit.sp.id) : "__none__") + "']");
+    if (card) card.scrollIntoView({ block:"center", behavior:"smooth" });
+  });
+}
+
+/* ---------- storage spots ---------- */
+function bindSpots(host) {
+  const add = host.querySelector("#addSpot");
+  if (add) add.onclick = () => {
+    const name = prompt("What is this spot called?\n" +
+                        "Shelf B, Cabinet 2, Bin under the window...");
+    if (!name || !name.trim()) return;
+    startPlacing({ roomId: picked, name: name.trim() });
+  };
+  host.querySelectorAll("[data-move]").forEach(el => el.onclick = () => {
+    const sp = spotOf(el.dataset.move);
+    if (sp) startPlacing({ id: sp.id, roomId: sp.roomId, name: sp.name });
+  });
+  host.querySelectorAll("[data-rensp]").forEach(el => el.onclick = async () => {
+    const sp = spotOf(el.dataset.rensp);
+    if (!sp) return;
+    const name = prompt("Name for this spot", sp.name || "");
+    if (name == null || !name.trim()) return;
+    const notes = prompt("Anything worth adding? (optional)", sp.notes || "");
+    await updateDoc(doc(db, "spots", sp.id),
+      { name: name.trim(), notes: (notes || "").trim() });
+  });
+  host.querySelectorAll("[data-delsp]").forEach(el => el.onclick = async () => {
+    const sp = spotOf(el.dataset.delsp);
+    if (!sp) return;
+    const n = itemsAt(sp.id).length;
+    if (!confirm("Remove \"" + (sp.name||"this spot") + "\"?" + (n
+        ? "\n\n" + n + (n === 1 ? " item goes" : " items go") +
+          " back to Not placed. Nothing is deleted from the inventory."
+        : ""))) return;
+    for (const it of itemsAt(sp.id))
+      await updateDoc(doc(db, "inventory", it.id), { spotId: "" });
+    await deleteDoc(doc(db, "spots", sp.id));
+    if (spotHi === sp.id) spotHi = null;
+  });
+  host.querySelectorAll("[data-put]").forEach(el => el.onchange = async () => {
+    const sp = spotOf(el.dataset.put), itId = el.value;
+    if (!sp || !itId) return;
+    await updateDoc(doc(db, "inventory", itId),
+                    { room: sp.roomId, spotId: sp.id });
+    spotHi = sp.id;
+  });
+  host.querySelectorAll("[data-assign]").forEach(el => el.onchange = async () => {
+    await updateDoc(doc(db, "inventory", el.dataset.assign),
+                    { spotId: el.value || "" });
+    if (el.value) spotHi = el.value;
+  });
+  host.querySelectorAll("[data-where]").forEach(el => {
+    el.onchange = () => updateDoc(doc(db, "inventory", el.dataset.where),
+                                  { where: el.value.trim() });
+  });
+}
+
+/* Dropping a pin: the next tap on the map decides where it goes. */
+function startPlacing(what) {
+  placing = what;
+  let tag = document.getElementById("placing");
+  if (!tag) {
+    tag = document.createElement("div");
+    tag.id = "placing";
+    document.getElementById("plan").appendChild(tag);
+  }
+  tag.textContent = "Tap where " + (what.name || "it") + " is in the room " +
+                    "\u2014 press Esc to stop";
+  svg.style.cursor = "crosshair";
+}
+function stopPlacing() {
+  placing = null;
+  svg.style.cursor = "";
+  const tag = document.getElementById("placing");
+  if (tag) tag.remove();
+}
+addEventListener("keydown", e => { if (e.key === "Escape" && placing) stopPlacing(); });
+
+/* A click in screen pixels, turned into a point on the plan. */
+function planPoint(ev) {
+  const pt = svg.createSVGPoint();
+  pt.x = ev.clientX; pt.y = ev.clientY;
+  const m = svg.getScreenCTM();
+  return m ? pt.matrixTransform(m.inverse()) : null;
+}
+
+svg.addEventListener("click", async ev => {
+  if (!placing) return;
+  const at = planPoint(ev);
+  const pr = printOf(placing.roomId);
+  if (!at || !pr) { stopPlacing(); return; }
+  const rx = (at.x - pr.x1) / (pr.x2 - pr.x1);
+  const ry = (at.y - pr.y1) / (pr.y2 - pr.y1);
+  if (rx < 0 || rx > 1 || ry < 0 || ry > 1) {
+    const tag = document.getElementById("placing");
+    if (tag) tag.textContent = "That is outside " +
+      roomLabelOf(placing.roomId) + " \u2014 tap inside the room";
+    return;   // stay in placing mode so the next tap can land properly
+  }
+  const where = placing;
+  stopPlacing();
+  try {
+    if (where.id) {
+      await updateDoc(doc(db, "spots", where.id), { rx, ry });
+      spotHi = where.id;
+    } else {
+      const ref = await addDoc(collection(db, "spots"),
+        { roomId: where.roomId, name: where.name, rx, ry, notes: "",
+          addedAt: serverTimestamp() });
+      spotHi = ref.id;
+    }
+  } catch (e) {
+    alert("Could not save that pin \u2014 " + e.message);
+  }
+}, true);
 
 // The glyph drawn in a room on the map.
 function roomReady(roomId) {
@@ -1925,7 +2348,7 @@ setInterval(() => {
 $("clock").textContent =
   new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
 
-console.log("floor.html build 2026-11-19-walls");
+console.log("floor.html build 2026-11-20-tidy");
 watchDay();
 draw();
 </script>

@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sim Lab - Inventory</title>
+<meta name="build" content="2026-11-30-inventory">
+<style>
+  :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
+          --fg:#fff; --muted:#8fb3cc; --warm:#e0b36a; --low:#ff9e9e;
+          --ok:#8fe0a0; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; min-height:100%; background:var(--bg); color:var(--fg);
+              font-family:"Segoe UI",system-ui,sans-serif; }
+
+  header { display:flex; align-items:center; gap:14px; padding:9px 16px;
+           background:var(--panel); border-bottom:2px solid var(--line);
+           flex-wrap:wrap; position:sticky; top:0; z-index:20; }
+  h1 { margin:0; font-size:clamp(15px,1.7vw,28px); letter-spacing:1px;
+       white-space:nowrap; }
+  .navbar { display:flex; gap:4px; align-items:center; flex-wrap:wrap; }
+  .navbar a { text-decoration:none; font-weight:600; font-size:13px;
+              padding:5px 11px; border-radius:6px; color:var(--muted);
+              border:1px solid var(--line); white-space:nowrap; }
+  .navbar a:hover { color:var(--fg); border-color:var(--muted); }
+  .navbar a.here { color:var(--fg); border-color:var(--muted);
+                   background:rgba(255,255,255,.06); }
+  header button { background:transparent; border:1px solid var(--line);
+      color:var(--muted); border-radius:6px; padding:5px 11px; font-size:14px;
+      cursor:pointer; font-weight:600; font-family:inherit; }
+  header button:hover { color:var(--fg); border-color:var(--muted); }
+  #who { margin-left:auto; }
+  #who.on { color:var(--ok); border-color:var(--ok); }
+
+  /* ---- the search bar is the point of this page ---- */
+  #hunt { padding:14px 16px 6px; position:sticky; top:52px; z-index:19;
+          background:var(--bg); }
+  #q { width:100%; padding:13px 16px; font-size:19px; border-radius:10px;
+       border:1px solid var(--line); background:var(--panel); color:var(--fg);
+       font-family:inherit; }
+  #q:focus { outline:none; border-color:#4a8fd0; }
+  #q::placeholder { color:var(--muted); }
+  .chips { display:flex; gap:7px; flex-wrap:wrap; margin-top:9px; }
+  .chip { font-size:13px; font-weight:600; padding:5px 12px; border-radius:16px;
+          border:1px solid var(--line); background:transparent;
+          color:var(--muted); cursor:pointer; font-family:inherit; }
+  .chip:hover { color:var(--fg); border-color:var(--muted); }
+  .chip.on { background:rgba(224,179,106,.15); border-color:var(--warm);
+             color:#f3dcb4; }
+  #count { color:var(--muted); font-size:13px; margin:10px 0 0; }
+
+  main { padding:4px 16px 60px; max-width:1200px; }
+  .grp { margin-top:22px; }
+  .grphead { display:flex; align-items:baseline; gap:10px; padding-bottom:6px;
+             border-bottom:1px solid var(--line); }
+  .grphead h2 { margin:0; font-size:16px; }
+  .grphead .sub { color:var(--muted); font-size:13px; }
+  .grphead .go { margin-left:auto; display:flex; gap:6px; }
+  .grphead .go a { font-size:12px; font-weight:600; text-decoration:none;
+      color:var(--muted); border:1px solid var(--line); border-radius:6px;
+      padding:3px 9px; }
+  .grphead .go a:hover { color:var(--fg); border-color:var(--muted); }
+
+  table { width:100%; border-collapse:collapse; margin-top:4px; }
+  th { text-align:left; font-size:12px; text-transform:uppercase;
+       letter-spacing:.5px; color:var(--muted); font-weight:600;
+       padding:7px 8px; }
+  td { padding:9px 8px; border-top:1px solid var(--line); font-size:15px;
+       vertical-align:middle; }
+  tr.low td { background:rgba(255,158,158,.07); }
+  .name { font-weight:600; }
+  .where { color:var(--muted); font-size:13px; }
+  .qty { font-variant-numeric:tabular-nums; font-weight:700; font-size:17px;
+         text-align:right; white-space:nowrap; }
+  .par { color:var(--muted); font-size:12px; font-weight:400; }
+  .flag { display:inline-block; font-size:11px; font-weight:700;
+          padding:2px 7px; border-radius:10px; margin-left:7px;
+          background:rgba(255,158,158,.18); color:var(--low); }
+  .adj { display:inline-flex; gap:4px; }
+  .adj button { width:30px; height:30px; border-radius:6px; cursor:pointer;
+      border:1px solid var(--line); background:transparent; color:var(--muted);
+      font-size:17px; font-weight:700; font-family:inherit; line-height:1; }
+  .adj button:hover { color:var(--fg); border-color:var(--muted); }
+  .empty { color:var(--muted); font-style:italic; padding:16px 8px; }
+  mark { background:rgba(224,179,106,.35); color:#fff; border-radius:2px; }
+  #foot { color:var(--muted); font-size:12px; padding:0 16px 30px;
+          max-width:1200px; }
+  @media (max-width:640px) {
+    td, th { padding:7px 5px; font-size:14px; }
+    .hideSmall { display:none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>INVENTORY</h1>
+  <nav class="navbar">
+    <a href="display.html">Week</a>
+    <a href="floor.html">Floor</a>
+    <a href="inventory.html" class="here">Inventory</a>
+    <a href="edit.html">Edit</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <button id="who">Sign in</button>
+</header>
+
+<div id="hunt">
+  <input id="q" placeholder="Search &mdash; ear models, shelf B, 122&hellip;"
+         autocomplete="off" autofocus>
+  <div class="chips">
+    <button class="chip" data-f="low">Running low</button>
+    <button class="chip" data-f="unplaced">Not on a shelf</button>
+    <button class="chip" data-f="noroom">No room set</button>
+    <button class="chip" data-f="grpRoom">Group by room</button>
+    <button class="chip" data-f="grpSpot">Group by shelf</button>
+  </div>
+  <p id="count"></p>
+</div>
+
+<main id="list"></main>
+<p id="foot"></p>
+
+<script type="module">
+import { initializeApp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { initializeFirestore, persistentLocalCache, collection, doc,
+         onSnapshot, updateDoc, getDoc }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { firebaseConfig } from "./firebase-config.js";
+
+const app = initializeApp(firebaseConfig);
+// The same local cache the other pages keep, so a tablet that drops off the
+// wifi in a store room still answers "how many have we got".
+const db = initializeFirestore(app, {
+  localCache: persistentLocalCache(),
+  experimentalAutoDetectLongPolling: true
+});
+const auth = getAuth(app);
+const $ = id => document.getElementById(id);
+const esc = t => String(t == null ? "" : t)
+  .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+  .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+
+let inventory = [], spots = [], rooms = [], plan = null, user = null;
+let query = "", filters = new Set(), group = "room";
+
+const itemLow = it => !!it.par && (it.qty || 0) <= it.par;
+const spotOf  = sid => spots.find(s => s.id === sid) || null;
+const roomLabelOf = id => {
+  const r = rooms.find(x => x.id === id);
+  if (r) return r.label || id;
+  const pr = plan && plan.rooms.find(p => p.id === id);
+  return pr ? (pr.id || id) : (id || "");
+};
+const roomSubOf = id => {
+  const r = rooms.find(x => x.id === id);
+  if (r) return r.roomName || "";
+  const pr = plan && plan.rooms.find(p => p.id === id);
+  return pr ? (pr.name || "") : "";
+};
+
+/* ---------- data ---------- */
+onSnapshot(collection(db,"inventory"), s => {
+  inventory = s.docs.map(d => Object.assign({id:d.id}, d.data()));
+  draw();
+}, e => fail("inventory", e));
+onSnapshot(collection(db,"spots"), s => {
+  spots = s.docs.map(d => Object.assign({id:d.id}, d.data()));
+  draw();
+}, e => fail("spots", e));
+onSnapshot(collection(db,"rooms"), s => {
+  rooms = s.docs.map(d => Object.assign({id:d.id}, d.data()));
+  draw();
+}, e => fail("rooms", e));
+getDoc(doc(db,"settings","floorplan"))
+  .then(d => { if (d.exists()) { plan = d.data(); draw(); } })
+  .catch(() => {});
+
+function fail(what, e) {
+  console.error(what, e);
+  $("foot").textContent = "Could not load " + what + ": " + e.message;
+}
+
+/* ---------- sign in ---------- */
+onAuthStateChanged(auth, u => {
+  user = u;
+  $("who").textContent = u ? "Sign out" : "Sign in";
+  $("who").className = u ? "on" : "";
+  draw();
+});
+$("who").onclick = async () => {
+  if (user) { await signOut(auth); return; }
+  const em = prompt("Staff email");
+  if (!em) return;
+  const pw = prompt("Password");
+  if (pw == null) return;
+  try { await signInWithEmailAndPassword(auth, em, pw); }
+  catch (e) { alert("Could not sign in — " + e.message); }
+};
+
+/* ---------- searching ----------
+   One box for everything anyone would type: the item, the shelf it is on,
+   the room number, the bin note. Every word has to match something, so
+   "ear 122" narrows rather than widens. */
+function hay(it) {
+  const sp = spotOf(it.spotId);
+  return [it.name, it.where, it.notes, it.category,
+          sp && sp.name, it.room, roomLabelOf(it.room), roomSubOf(it.room)]
+         .filter(Boolean).join(" ").toLowerCase();
+}
+function matches(it) {
+  if (filters.has("low")      && !itemLow(it)) return false;
+  if (filters.has("unplaced") && it.spotId && spotOf(it.spotId)) return false;
+  if (filters.has("noroom")   && it.room) return false;
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const h = hay(it);
+  return words.every(w => h.includes(w));
+}
+// Highlight what was typed, without letting the text break the markup.
+function hi(text) {
+  const words = query.trim().split(/\s+/).filter(Boolean);
+  let out = esc(text);
+  for (const w of words) {
+    const safe = esc(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (!safe) continue;
+    out = out.replace(new RegExp("(" + safe + ")", "gi"), "<mark>$1</mark>");
+  }
+  return out;
+}
+
+/* ---------- drawing ---------- */
+function draw() {
+  const hits = inventory.filter(matches)
+    .sort((a,b) => (a.name||"").localeCompare(b.name||""));
+  const total = inventory.length;
+  const units = hits.reduce((n,it) => n + (it.qty||0), 0);
+  const low   = hits.filter(itemLow).length;
+
+  $("count").innerHTML =
+    (hits.length === total
+      ? total + (total === 1 ? " item" : " items")
+      : hits.length + " of " + total + " items") +
+    " &middot; " + units + " on hand" +
+    (low ? " &middot; <span style='color:var(--low)'>" + low +
+           " running low</span>" : "");
+
+  document.querySelectorAll(".chip").forEach(c => {
+    const f = c.dataset.f;
+    const on = f === "grpRoom" ? group === "room"
+             : f === "grpSpot" ? group === "spot"
+             : filters.has(f);
+    c.className = "chip" + (on ? " on" : "");
+  });
+
+  if (!inventory.length) {
+    $("list").innerHTML = "<p class='empty'>Nothing in the inventory yet. " +
+      "Add items in Settings, under Equipment inventory.</p>";
+    return;
+  }
+  if (!hits.length) {
+    $("list").innerHTML = "<p class='empty'>Nothing matches that.</p>";
+    return;
+  }
+
+  // Gather into groups, then put the groups in a sensible order: real rooms
+  // first by number, then anything with no room at all.
+  const bag = new Map();
+  for (const it of hits) {
+    const sp = spotOf(it.spotId);
+    const key = group === "spot"
+      ? (sp ? "s:" + sp.id : "s:none:" + (it.room||""))
+      : "r:" + (it.room || "");
+    if (!bag.has(key)) bag.set(key, []);
+    bag.get(key).push(it);
+  }
+  const keys = [...bag.keys()].sort((a,b) => {
+    const an = label(a).head, bn = label(b).head;
+    const ab = a.endsWith(":") || a === "r:" || a.startsWith("s:none:");
+    const bb = b.endsWith(":") || b === "r:" || b.startsWith("s:none:");
+    if (ab !== bb) return ab ? 1 : -1;
+    return an.localeCompare(bn, undefined, { numeric:true });
+  });
+
+  $("list").innerHTML = keys.map(k => {
+    const L = label(k), rows = bag.get(k);
+    const lowN = rows.filter(itemLow).length;
+    return "<section class='grp'><div class='grphead'>" +
+      "<h2>" + esc(L.head) + "</h2>" +
+      "<span class='sub'>" + esc(L.sub) +
+        (lowN ? " · " + lowN + " low" : "") + "</span>" +
+      (L.roomId || L.spotId
+        ? "<span class='go'>" +
+          "<a href='./floor.html'>Map</a>" +
+          (L.spotId ? "<a href='./floor3d.html#spot=" +
+              encodeURIComponent(L.spotId) + "&go=orb'>3D</a>" +
+            "<a href='./floor3d.html#spot=" +
+              encodeURIComponent(L.spotId) + "&go=walk'>Walk</a>" : "") +
+          "</span>"
+        : "") +
+      "</div>" + tableFor(rows) + "</section>";
+  }).join("");
+
+  wireRows();
+}
+
+function label(key) {
+  if (key.startsWith("r:")) {
+    const id = key.slice(2);
+    if (!id) return { head:"No room set", sub:"these have no room on them" };
+    return { head: roomLabelOf(id), sub: roomSubOf(id), roomId: id };
+  }
+  if (key.startsWith("s:none:")) {
+    const id = key.slice(7);
+    return { head: id ? roomLabelOf(id) + " — not on a shelf"
+                      : "Not on a shelf",
+             sub: id ? "pin a spot on the floor map" : "no room set either",
+             roomId: id || null };
+  }
+  const sp = spotOf(key.slice(2));
+  if (!sp) return { head:"Not on a shelf", sub:"" };
+  return { head: sp.name || "spot",
+           sub: roomLabelOf(sp.roomId) + (sp.notes ? " · " + sp.notes : ""),
+           roomId: sp.roomId, spotId: sp.id };
+}
+
+function tableFor(rows) {
+  return "<table><tr>" +
+    "<th>Item</th><th class='hideSmall'>Where exactly</th>" +
+    "<th style='text-align:right'>On hand</th>" +
+    (user ? "<th></th>" : "") + "</tr>" +
+    rows.map(it => {
+      const sp = spotOf(it.spotId);
+      const place = [it.where, !sp && it.room ? "not on a shelf" : ""]
+                    .filter(Boolean).join(" · ");
+      return "<tr class='" + (itemLow(it) ? "low" : "") + "'>" +
+        "<td><span class='name'>" + hi(it.name || "(unnamed)") + "</span>" +
+          (itemLow(it) ? "<span class='flag'>LOW</span>" : "") +
+          (it.notes ? "<div class='where'>" + hi(it.notes) + "</div>" : "") +
+        "</td>" +
+        "<td class='hideSmall where'>" + (place ? hi(place) : "") + "</td>" +
+        "<td class='qty'>" + (it.qty || 0) +
+          (it.par ? "<div class='par'>reorder at " + it.par + "</div>" : "") +
+        "</td>" +
+        (user
+          ? "<td><span class='adj'>" +
+            "<button data-dec='" + esc(it.id) + "' title='One fewer'>−</button>" +
+            "<button data-inc='" + esc(it.id) + "' title='One more'>+</button>" +
+            "</span></td>"
+          : "") +
+      "</tr>";
+    }).join("") + "</table>";
+}
+
+/* Counting up or down is the thing people actually do standing at a shelf,
+   so it is two taps and no form. */
+function wireRows() {
+  const bump = async (id, by) => {
+    const it = inventory.find(x => x.id === id);
+    if (!it) return;
+    const next = Math.max(0, (it.qty || 0) + by);
+    try { await updateDoc(doc(db,"inventory",id), { qty: next }); }
+    catch (e) { alert("Could not change that — " + e.message); }
+  };
+  document.querySelectorAll("[data-inc]").forEach(b =>
+    b.onclick = () => bump(b.dataset.inc, 1));
+  document.querySelectorAll("[data-dec]").forEach(b =>
+    b.onclick = () => bump(b.dataset.dec, -1));
+}
+
+/* ---------- controls ---------- */
+let typing = 0;
+$("q").oninput = () => {
+  clearTimeout(typing);
+  typing = setTimeout(() => { query = $("q").value; draw(); }, 90);
+};
+$("q").onkeydown = e => {
+  if (e.key !== "Escape") return;
+  $("q").value = ""; query = ""; draw();
+};
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => {
+  const f = c.dataset.f;
+  if (f === "grpRoom") group = "room";
+  else if (f === "grpSpot") group = "spot";
+  else if (filters.has(f)) filters.delete(f);
+  else filters.add(f);
+  draw();
+});
+
+/* Arriving from somewhere else with a search already in mind:
+   inventory.html#q=ear */
+const m = /[#&]q=([^&]*)/.exec(location.hash || "");
+if (m) { $("q").value = query = decodeURIComponent(m[1]); }
+draw();
+</script>
+</body>
+</html>
