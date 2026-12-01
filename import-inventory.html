@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sim Lab - Import inventory</title>
+<meta name="build" content="2026-12-01-import">
+<style>
+  :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
+          --fg:#fff; --muted:#8fb3cc; --warm:#e0b36a; --low:#ff9e9e;
+          --ok:#8fe0a0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font-family:"Segoe UI",system-ui,sans-serif; }
+  header { display:flex; align-items:center; gap:14px; padding:9px 16px;
+           background:var(--panel); border-bottom:2px solid var(--line);
+           flex-wrap:wrap; }
+  h1 { margin:0; font-size:18px; letter-spacing:1px; }
+  .navbar { display:flex; gap:4px; flex-wrap:wrap; }
+  .navbar a { text-decoration:none; font-weight:600; font-size:13px;
+      padding:5px 11px; border-radius:6px; color:var(--muted);
+      border:1px solid var(--line); }
+  .navbar a:hover { color:var(--fg); border-color:var(--muted); }
+  main { padding:16px; max-width:1150px; }
+  p, li { line-height:1.5; }
+  .hint { color:var(--muted); font-size:13px; }
+  textarea { width:100%; height:130px; background:var(--panel); color:var(--fg);
+      border:1px solid var(--line); border-radius:8px; padding:10px;
+      font-family:ui-monospace,Consolas,monospace; font-size:12px; }
+  .btn { padding:9px 17px; border-radius:7px; cursor:pointer; font-weight:600;
+      border:1px solid var(--line); background:transparent; color:var(--muted);
+      font-size:14px; font-family:inherit; }
+  .btn:hover { color:var(--fg); border-color:var(--muted); }
+  .btn.go { background:#2d6cb5; border-color:#2d6cb5; color:#fff; }
+  .btn.go[disabled] { opacity:.45; cursor:default; }
+  .bar { display:flex; gap:9px; align-items:center; flex-wrap:wrap;
+         margin:14px 0; }
+  table { width:100%; border-collapse:collapse; margin-top:10px; }
+  th { text-align:left; font-size:11px; text-transform:uppercase;
+       letter-spacing:.5px; color:var(--muted); padding:6px; }
+  td { padding:5px 6px; border-top:1px solid var(--line); font-size:13px;
+       vertical-align:top; }
+  tr.flag td { background:rgba(224,179,106,.1); }
+  tr.dupe td { background:rgba(255,158,158,.1); }
+  td input { width:100%; padding:5px; border-radius:4px; font-size:13px;
+      border:1px solid var(--line); background:#0b1a29; color:var(--fg);
+      font-family:inherit; }
+  td input:focus { outline:none; border-color:#4a8fd0; }
+  td input.num { text-align:right; }
+  .why { font-size:11px; color:var(--warm); display:block; margin-top:3px; }
+  .dup { font-size:11px; color:var(--low); display:block; margin-top:3px; }
+  .loc { display:grid; gap:4px; grid-template-columns:1fr 64px; }
+  .skip { color:var(--muted); cursor:pointer; background:transparent;
+      border:1px solid var(--line); border-radius:5px; padding:3px 8px;
+      font-size:12px; font-family:inherit; }
+  .skip.on { color:var(--low); border-color:var(--low); }
+  #log { margin-top:14px; font-family:ui-monospace,monospace; font-size:12px;
+         color:var(--muted); white-space:pre-wrap; max-height:260px;
+         overflow:auto; }
+  .note { background:var(--panel); border:1px solid var(--line);
+          border-left:3px solid var(--warm); border-radius:8px;
+          padding:11px 13px; margin:14px 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>IMPORT INVENTORY</h1>
+  <nav class="navbar">
+    <a href="inventory.html">Inventory</a>
+    <a href="display.html">Week</a>
+    <a href="floor.html">Floor</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+</header>
+
+<main>
+  <p>Paste a list of equipment below, check it over, then import. Nothing is
+     written until you press the last button.</p>
+
+  <div class="note">
+    <b>Take a backup first.</b> Settings &rarr; Download a backup. This adds
+    rows to the inventory; it never changes or deletes one that is already
+    there, but a backup costs nothing and undoes a bad afternoon.
+  </div>
+
+  <textarea id="src" placeholder="Paste the contents of equipment-2025.json here"></textarea>
+  <div class="bar">
+    <button class="btn" id="read">Read the list</button>
+    <label class="hint"><input type="checkbox" id="skipDupes" checked>
+      Skip anything already in the inventory</label>
+  </div>
+
+  <div id="summary" class="hint"></div>
+  <div id="preview"></div>
+
+  <div class="bar" id="actbar" style="display:none">
+    <button class="btn go" id="run">Sign in and import</button>
+    <span class="hint" id="runhint"></span>
+  </div>
+  <div id="log"></div>
+</main>
+
+<script type="module">
+import { initializeApp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, getDocs, addDoc }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { firebaseConfig } from "./firebase-config.js";
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app), auth = getAuth(app);
+const $ = id => document.getElementById(id);
+const esc = t => String(t == null ? "" : t)
+  .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+  .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+
+let rows = [], existing = [], user = null;
+onAuthStateChanged(auth, u => { user = u; });
+
+// What is already there, so the same trainer is not added twice.
+const norm = t => String(t||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+getDocs(collection(db,"inventory"))
+  .then(s => {
+    existing = s.docs.map(d => Object.assign({id:d.id}, d.data()));
+    $("summary").textContent = existing.length +
+      " items already in the inventory.";
+  })
+  .catch(e => { $("summary").textContent = "Could not read the inventory: " +
+    e.message; });
+
+$("read").onclick = () => {
+  let data;
+  try { data = JSON.parse($("src").value); }
+  catch (e) { alert("That did not read as a list.\n\n" + e.message); return; }
+  if (!Array.isArray(data)) { alert("Expected a list of items."); return; }
+  rows = data.map(d => ({
+    name: String(d.name || "").trim(),
+    par: +d.par || 0,
+    notes: String(d.notes || ""),
+    review: String(d.review || ""),
+    locs: (Array.isArray(d.locations) && d.locations.length
+            ? d.locations
+            : [{ room:"", spotId:"", where:"", qty:+d.qty||0 }])
+          .map(l => ({ room: l.room||"", spotId: l.spotId||"",
+                       where: l.where||"", qty: +l.qty||0 })),
+    skip: false
+  }));
+  // Anything whose name already exists is marked, and skipped by default.
+  const have = new Set(existing.map(e => norm(e.name)));
+  for (const r of rows) {
+    r.dupe = have.has(norm(r.name));
+    if (r.dupe && $("skipDupes").checked) r.skip = true;
+  }
+  paint();
+};
+
+function paint() {
+  const live = rows.filter(r => !r.skip);
+  const units = live.reduce((n,r) => n + r.locs.reduce((m,l)=>m+l.qty,0), 0);
+  const flagged = live.filter(r => r.review).length;
+  const dupes = rows.filter(r => r.dupe).length;
+  $("summary").innerHTML = rows.length + " in the list &middot; <b>" +
+    live.length + "</b> to import &middot; " + units + " units" +
+    (dupes ? " &middot; " + dupes + " already in the inventory" : "") +
+    (flagged ? " &middot; <span style='color:var(--warm)'>" + flagged +
+      " worth checking</span>" : "");
+
+  $("preview").innerHTML = "<table><tr><th></th><th>Item</th>" +
+    "<th>Where it is kept &amp; how many</th><th style='width:90px'>Reorder at</th>" +
+    "</tr>" + rows.map((r,i) =>
+    "<tr class='" + (r.skip ? "" : r.review ? "flag" : r.dupe ? "dupe" : "") + "'>" +
+      "<td><button class='skip" + (r.skip ? " on" : "") + "' data-skip='" + i +
+        "'>" + (r.skip ? "skipped" : "include") + "</button></td>" +
+      "<td><input data-i='" + i + "' data-k='name' value='" + esc(r.name) + "'>" +
+        (r.review ? "<span class='why'>" + esc(r.review) +
+          " &mdash; check this one</span>" : "") +
+        (r.dupe ? "<span class='dup'>already in the inventory</span>" : "") +
+      "</td>" +
+      "<td>" + r.locs.map((l,j) =>
+        "<div class='loc'>" +
+          "<input data-i='" + i + "' data-j='" + j + "' data-k='where' " +
+            "placeholder='bag, box, case' value='" + esc(l.where) + "'>" +
+          "<input class='num' type='number' min='0' data-i='" + i +
+            "' data-j='" + j + "' data-k='qty' value='" + l.qty + "'>" +
+        "</div>").join("") +
+      "</td>" +
+      "<td><input class='num' type='number' min='0' data-i='" + i +
+        "' data-k='par' value='" + r.par + "'></td>" +
+    "</tr>").join("") + "</table>";
+
+  $("preview").querySelectorAll("[data-skip]").forEach(b =>
+    b.onclick = () => { rows[+b.dataset.skip].skip = !rows[+b.dataset.skip].skip;
+                        paint(); });
+  $("preview").querySelectorAll("input[data-i]").forEach(el => el.oninput = () => {
+    const r = rows[+el.dataset.i], k = el.dataset.k;
+    const v = el.type === "number" ? (parseInt(el.value,10) || 0) : el.value;
+    if (el.dataset.j != null) r.locs[+el.dataset.j][k] = v;
+    else r[k] = v;
+  });
+
+  $("actbar").style.display = live.length ? "flex" : "none";
+  $("runhint").textContent = live.length
+    ? "adds " + live.length + " items, changes nothing already there" : "";
+}
+
+$("run").onclick = async () => {
+  const live = rows.filter(r => !r.skip && r.name.trim());
+  if (!live.length) return;
+  if (!user) {
+    const em = prompt("Staff email");
+    if (!em) return;
+    const pw = prompt("Password");
+    if (pw == null) return;
+    try { await signInWithEmailAndPassword(auth, em, pw); }
+    catch (e) { alert("Could not sign in — " + e.message); return; }
+  }
+  $("run").disabled = true;
+  const log = [];
+  const say = t => { log.push(t); $("log").textContent = log.join("\n");
+                     $("log").scrollTop = $("log").scrollHeight; };
+  say("Adding " + live.length + " items…");
+  let done = 0, failed = 0;
+  for (const r of live) {
+    const locs = r.locs
+      .map(l => ({ room: l.room||"", spotId: l.spotId||"",
+                   where: (l.where||"").trim(), qty: +l.qty||0 }))
+      .filter(l => l.room || l.where || l.qty);
+    const keep = locs.length ? locs : [{room:"",spotId:"",where:"",qty:0}];
+    const first = keep[0];
+    try {
+      await addDoc(collection(db,"inventory"), {
+        name: r.name.trim(), par: r.par||0, notes: r.notes||"", category: "",
+        locations: keep,
+        // Mirrored onto the item so the booking sheet and the room panels
+        // keep reading one number and one room, as they always have.
+        qty: keep.reduce((n,l)=>n+l.qty,0),
+        room: first.room, spotId: first.spotId, where: first.where
+      });
+      done++;
+      if (done % 10 === 0) say("  " + done + " added…");
+    } catch (e) {
+      failed++;
+      say("  FAILED " + r.name + " — " + e.message);
+    }
+  }
+  say("Done. " + done + " added" + (failed ? ", " + failed + " failed." : ".") +
+      "\nOpen the Inventory page to see them. Nothing has a room yet — " +
+      "set those there, or on the floor map.");
+  $("run").disabled = false;
+};
+</script>
+</body>
+</html>
