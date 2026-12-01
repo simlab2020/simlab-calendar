@@ -1714,7 +1714,7 @@ function dayNoteForm(key) {
     host.innerHTML = items.map((c, i) =>
       "<div class='cmtrow' data-i='" + i + "'>" +
         "<input class='cmt_t' value='" + esc(c.text) +
-          "' placeholder='Marta out &middot; Lauren out @ 1:00'>" +
+          "' placeholder='description'>" +
         "<select class='cmt_c'>" + cOpts(c.color) + "</select>" +
         "<span class='cmtsw' style='background:" +
           (colors[c.color] || "transparent") + "'></span>" +
