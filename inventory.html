@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sim Lab - Inventory</title>
-<meta name="build" content="2026-11-30-multiloc">
+<meta name="build" content="2026-12-03-room122">
 <style>
   :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
           --fg:#fff; --muted:#8fb3cc; --warm:#e0b36a; --low:#ff9e9e;
@@ -145,6 +145,18 @@
   .edacts .btn.bad { color:var(--low); border-color:rgba(255,158,158,.45);
                      margin-left:auto; }
   .edacts #ed_msg { font-size:13px; color:var(--muted); }
+  .adj .bpgo { width:30px; height:30px; border-radius:6px; display:inline-flex;
+      align-items:center; justify-content:center; text-decoration:none;
+      border:1px solid var(--line); color:var(--muted); font-size:15px; }
+  .adj .bpgo:hover { color:var(--fg); border-color:var(--muted); }
+  #bproom { display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+      margin:14px 0 0; padding:10px 13px; border:1px solid var(--line);
+      border-left:3px solid var(--warm); border-radius:9px;
+      background:var(--panel); font-size:13px; }
+  #bproom a { font-weight:600; text-decoration:none; color:var(--warm);
+      border:1px solid var(--warm); border-radius:7px; padding:5px 12px; }
+  #bproom a:hover { background:rgba(224,179,106,.15); }
+  #bproom .c { color:var(--muted); }
   #foot code { background:rgba(255,255,255,.08); padding:1px 5px;
                border-radius:3px; }
   #foot { color:var(--muted); font-size:12px; padding:0 16px 30px;
@@ -183,6 +195,7 @@
   <p id="count"></p>
 </div>
 
+<div id="bproom"></div>
 <main id="list"></main>
 <p id="foot"></p>
 
@@ -210,6 +223,12 @@ const esc = t => String(t == null ? "" : t)
   .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 
 let inventory = [], spots = [], rooms = [], plan = null, user = null;
+/* Room 122 keeps its own records, because each one carries a shelf, space,
+   row and column that the board's inventory has no field for. Rather than
+   copy them here and let the two drift, this page reads the same documents
+   the Body Parts page writes, and writes back to them. One record, two
+   windows onto it. */
+let bpItems = [], bpFix = [];
 let query = "", filters = new Set(), group = "room";
 /* The row being edited, and the values typed into it so far. Held outside
    the drawing so a snapshot arriving from somebody else's tablet cannot
@@ -229,6 +248,32 @@ let edDrawn = false;
    on the item as `qty` so every other page -- the booking sheet's
    availability, the setup checklist, the floor panel -- carries on reading
    one number without knowing any of this. */
+/* A Room 122 record, read as one of this page's rows. It keeps a marker so
+   edits go back to bpitems rather than to the board's inventory, and its
+   location is spelled the way that page spells it. */
+const bpFixOf = id => bpFix.find(f => f.id === id) || null;
+function bpWhere(it) {
+  if (it.box) {
+    const b = bpItems.find(x => x.id === it.box);
+    if (b) return "In " + (b.name || "a container") + " \u00b7 " + bpWhere(b);
+  }
+  const f = bpFixOf(it.fx);
+  if (!f) return "not placed";
+  const lvl = (f.type === "shelf" || f.type === "cabinet")
+    ? "Shelf " + it.level : f.type === "floor" ? "Floor" : "Tabletop";
+  return (f.code || f.name) + " \u00b7 " + lvl +
+         " \u00b7 Sp " + it.space + " \u00b7 R" + it.row + " \u00b7 C" + it.col;
+}
+function bpRows() {
+  return bpItems.map(it => ({
+    id: it.id, bp: true, name: it.name || "(unnamed)",
+    qty: +it.qty || 1, par: 0,
+    notes: [it.type, it.tag, it.status && it.status !== "Available" ? it.status : "",
+            it.notes].filter(Boolean).join(" \u00b7 "),
+    locations: [{ room: "122", spotId: "", where: bpWhere(it), qty: +it.qty || 1 }]
+  }));
+}
+
 function locsOf(it) {
   const L = Array.isArray(it.locations) ? it.locations : [];
   if (L.length) return L;
@@ -252,6 +297,15 @@ const roomSubOf = id => {
 };
 
 /* ---------- data ---------- */
+onSnapshot(collection(db,"bpitems"), s => {
+  bpItems = s.docs.map(d => Object.assign({id:d.id}, d.data()));
+  draw();
+}, e => fail("the Room 122 items", e));
+onSnapshot(collection(db,"bpfixtures"), s => {
+  bpFix = s.docs.map(d => Object.assign({id:d.id}, d.data()));
+  draw();
+}, e => fail("the Room 122 shelving", e));
+
 onSnapshot(collection(db,"inventory"), s => {
   inventory = s.docs.map(d => Object.assign({id:d.id}, d.data()));
   draw();
@@ -356,9 +410,10 @@ function hi(text) {
 /* ---------- drawing ---------- */
 function draw() {
   edDrawn = false;
-  const hits = inventory.filter(matches)
+  const all = inventory.concat(bpRows());
+  const hits = all.filter(matches)
     .sort((a,b) => (a.name||"").localeCompare(b.name||""));
-  const total = inventory.length;
+  const total = all.length;
   const units = hits.reduce((n,it) => n + totalOf(it), 0);
   const low   = hits.filter(itemLow).length;
 
@@ -378,6 +433,17 @@ function draw() {
     c.className = "chip" + (on ? " on" : "");
   });
 
+  // Room 122's own page, reachable from here and nowhere else.
+  const bpN = bpItems.length;
+  const bpU = bpItems.reduce((n,i) => n + (+i.qty || 1), 0);
+  $("bproom").innerHTML = bpN
+    ? "<b>Room 122 \u00b7 Body Parts</b><span class='c'>" + bpN +
+      " records \u00b7 " + bpU + " pieces, listed below with the rest. " +
+      "Shelf, space and row are set on its own page.</span>" +
+      "<a href='./room122/index.html'>Open Body Parts &rarr;</a>"
+    : "<b>Room 122 \u00b7 Body Parts</b><span class='c'>Nothing recorded " +
+      "there yet.</span><a href='./room122/index.html'>Open Body Parts &rarr;</a>";
+
   $("addWrap").innerHTML = user && editing !== "new"
     ? "<button class='chip' id='addItem'>+ Add an item</button>" : "";
   const adder = document.getElementById("addItem");
@@ -390,7 +456,7 @@ function draw() {
       "<table>" + editorRow(4) + "</table></section>"
     : "";
 
-  if (!inventory.length) {
+  if (!all.length) {
     $("list").innerHTML = newRow || "<p class='empty'>Nothing in the " +
       "inventory yet." + (user ? " Use \u201c+ Add an item\u201d above."
       : " Items are added by staff.") + "</p>";
@@ -483,7 +549,10 @@ function tableFor(rows) {
         return editorRow(cols);
       }
       const sp = spotOf(loc.spotId);
-      const place = [loc.where, !sp && loc.room ? "not on a shelf" : ""]
+      // A Room 122 record already spells out its shelf, so the board's
+      // "not on a shelf" prompt would be wrong on it.
+      const place = [loc.where,
+                     (!sp && loc.room && !it.bp) ? "not on a shelf" : ""]
                     .filter(Boolean).join(" · ");
       const all = locsOf(it), many = all.length > 1;
       const open = openLocs.has(it.id);
@@ -510,7 +579,14 @@ function tableFor(rows) {
           (it.par ? "<div class='par'>reorder at " + it.par +
             (many ? ", on " + totalOf(it) : "") + "</div>" : "") +
         "</td>" +
-        (user
+        (user && it.bp
+          ? "<td><span class='adj'>" +
+            "<button data-dec='" + esc(it.id) + "|0' title='One fewer'>\u2212</button>" +
+            "<button data-inc='" + esc(it.id) + "|0' title='One more'>+</button>" +
+            "<a class='bpgo' href='./room122/index.html' title='Open in Body " +
+              "Parts to move it or change its shelf'>\u2197</a>" +
+            "</span></td>"
+          : user
           ? "<td><span class='adj'>" +
             // The count belongs to this place, not to the item as a whole,
             // so the buttons carry which line they are changing.
@@ -724,6 +800,14 @@ function wireEditor() {
 function wireRows() {
   const bump = async (tag, by) => {
     const [id, idx] = String(tag).split("|");
+    const bp = bpItems.find(x => x.id === id);
+    if (bp) {
+      // Straight back to the Body Parts record. Both pages show the change.
+      const next = Math.max(1, (+bp.qty || 1) + by);
+      try { await updateDoc(doc(db,"bpitems",id), { qty: next }); }
+      catch (e) { alert("Could not change that \u2014 " + e.message); }
+      return;
+    }
     const it = inventory.find(x => x.id === id);
     if (!it) return;
     const li = parseInt(idx, 10) || 0;
@@ -746,7 +830,7 @@ function wireRows() {
   document.querySelectorAll("[data-dec]").forEach(b =>
     b.onclick = () => bump(b.dataset.dec, -1));
   document.querySelectorAll("[data-edit]").forEach(b =>
-    b.onclick = () => startEdit(b.dataset.edit));
+    b.onclick = () => startEdit(b.dataset.edit));   // board records only
   document.querySelectorAll("[data-locs]").forEach(b => b.onclick = () => {
     const id = b.dataset.locs;
     if (openLocs.has(id)) openLocs.delete(id); else openLocs.add(id);
