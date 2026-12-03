@@ -1,5 +1,5 @@
 <title>Body Parts</title>
-<meta name="build" content="2026-12-03b-room122">
+<meta name="build" content="2026-12-03c-dragmove">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -410,10 +410,12 @@ function setView(m){
   $('pad').style.display=m==='walk'?'grid':'none';
   $('zoomb').style.display=(m==='map'||m==='3d')?'flex':'none';$('panBtn').style.display=m==='3d'?'block':'none';$('doorBtn').style.display=m==='shelf'?'none':'block';syncDoorBtn();
   $('legend').style.display=(m==='shelf')?'none':'flex';
-  $('hint').textContent={map:V.edit?'Customize on: drag to move, yellow squares to resize, or type sizes in the card.':'Drag to pan · scroll or +/− to zoom · tap a fixture',
-    '3d':'Drag to rotate · right-drag, shift-drag or two fingers to pan · scroll or pinch to zoom · arrow keys pan · tap an item, fixture or the door',
-    walk:'Drag to look · W A S D or the arrows to move · tap an item',shelf:''}[m];
+  $('hint').textContent={map:V.edit?'Customize on: drag an item to move it, drag shelving to reposition it, yellow squares to resize.':'Drag to pan · scroll or +/− to zoom · tap a fixture',
+    '3d':(V.edit?'Customize on: drag an item onto any shelf to move it. ':'')+'Drag to rotate · right-drag, shift-drag or two fingers to pan · scroll or pinch to zoom · tap an item, fixture or the door',
+    walk:(V.edit?'Customize on: drag an item onto a shelf to move it. ':'')+'Drag to look · W A S D or the arrows to move · tap an item',shelf:''}[m];
   $('hint').style.display=m==='shelf'?'none':'block';
+  // Never carry the 3D label into a view that cannot update it.
+  if(m!=='3d'&&m!=='walk')$('tag3d').style.display='none';
   if(m==='3d'||m==='walk'){if(!init3d()){toast('The 3D library did not load. Reload the page to try again.');}else{resize();if(m==='walk'&&!walk.init){walkSpawn()}if(m==='3d')cam=camO;else cam=camW;applyWallMode();startLoop()}}
   resize();renderAll();
 }
@@ -485,6 +487,11 @@ function draw2d(t){
     if(sf&&!P.ro){[[-sf.len/2,0],[sf.len/2,0],[0,-sf.dep/2],[0,sf.dep/2]].forEach(function(hp){var w=toWorld(sf,hp[0],hp[1]);g.fillStyle=C.hit;g.strokeStyle='#1b1500';g.lineWidth=1.5;g.fillRect(X(w.x)-6,Z(w.z)-6,12,12);g.strokeRect(X(w.x)-6,Z(w.z)-6,12,12)});
       var hz=(sf.face%180===0?sf.dep:sf.len)/2,tt=toFt(sf.len)+' × '+toFt(sf.dep)+' ft';g.font='600 12px Inter,system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';var tw2=g.measureText(tt).width+12,ty=Z(sf.z+hz)+20;
       g.fillStyle=C.hit;g.fillRect(X(sf.x)-tw2/2,ty-10,tw2,20);g.fillStyle='#1b1500';g.fillText(tt,X(sf.x),ty)}}
+  // the item being dragged, following the pointer
+  if(dragIt){var dx2=X(dragIt.x),dz2=Z(dragIt.z);
+    g.globalAlpha=.85;glyph(g,dragIt.cat,dx2,dz2,12,(CATS[dragIt.cat]||CATS.other).col);g.globalAlpha=1;
+    g.strokeStyle=dragIt.ok?C.acc:C.mute;g.lineWidth=2;g.setLineDash([4,3]);
+    g.beginPath();g.arc(dx2,dz2,17,0,6.283);g.stroke();g.setLineDash([])}
   // located item
   var it=V.hl&&S.items.filter(function(i){return i.id===V.hl})[0],p=it&&itemWorld(it);
   if(p){var px=X(p.x),pz=Z(p.z),ph=(t/600)%1;
@@ -515,24 +522,46 @@ $('fxcard').addEventListener('change',function(e){var k=e.target.dataset.sz,f=fx
   saveDoc('bpfixtures',f);syncFD(f);if(moved)toast(moved+' item'+(moved>1?'s were':' was')+' moved into the last remaining slot. Check the Shelf view.');renderFxCard();dirty()});
 function rotFx(f,deg){var nf=(f.face+deg)%360;if(!fitsRoom(f,f.x,f.z,nf)&&fitsRoom(f,f.x,f.z,f.face)){toast('There is no room to turn it here. Move it first.');return}f.face=nf;saveDoc('bpfixtures',f);syncFD(f);renderFxCard();dirty()}
 function dupFx(f){var n=Object.assign({},f,{id:'fx'+uid(),name:f.name+' (copy)',code:(f.code||'FX')+'b',x:f.x+.5,z:f.z+.5});if(!fitsRoom(n,n.x,n.z)){n.x=f.x;n.z=f.z}S.fx.push(n);saveDoc('bpfixtures',n);V.fxSel=n.id;toast('Copied. Drag it where you want it.');renderFxCard();dirty()}
-function setEdit(on){V.edit=on;var b=$('editBtn');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=on?'✎ Customize on':'✎ Customize';$('v').classList.toggle('edit',on);if(on&&V.mode!=='map')setView('map');else setView(V.mode);if(on)toast('Customize is on. Drag shelving to move it.')}
+function setEdit(on){V.edit=on;var b=$('editBtn');b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);b.textContent=on?'✎ Customize on':'✎ Customize';$('v').classList.toggle('edit',on);setView(V.mode);
+  if(on)toast(V.mode==='map'?'Customize is on. Drag an item to move it, or drag shelving.':'Customize is on. Drag an item onto another shelf to move it.')}
 (function(){var drag=null,moved=0;
   c2.addEventListener('pointerdown',function(e){c2.setPointerCapture(e.pointerId);var r=c2.getBoundingClientRect(),px=e.clientX-r.left,pz=e.clientY-r.top,x=(px-m2.ox)/m2.s,z=(pz-m2.oz)/m2.s;drag={x:e.clientX,y:e.clientY};moved=0;dmode='pan';
     if(V.edit&&!P.ro){var R=S.room,sf=V.fxSel&&fxById(V.fxSel),hh=sf&&handleAt(sf,px,pz);
       if(hh){dmode='size';drag.f=sf;drag.h=hh;drag.st={x:sf.x,z:sf.z,face:sf.face,len:sf.len,dep:sf.dep};drag.sx=e.clientX;drag.sy=e.clientY;return}
+      // An item sitting on the shelving is grabbed before the shelving is.
+      var pit=pickItem2d(px,pz);
+      if(pit){dmode='item';drag.it=pit.it;drag.sx=e.clientX;drag.sy=e.clientY;
+        dragIt={id:pit.it.id,cat:pit.it.cat,x:x,z:z,ok:true};return}
       if(x>=R.doorX-.2&&x<=R.doorX+R.doorW+.2&&Math.abs(z-R.d)<.5){dmode='door';drag.off=x-R.doorX;drag.sx=e.clientX;drag.sy=e.clientY;return}
       var f=pick2d(px,pz);if(f){dmode='fx';drag.f=f;drag.ox=f.x-x;drag.oz=f.z-z;drag.sx=e.clientX;drag.sy=e.clientY;V.fxSel=f.id;renderFxCard()}}});
   c2.addEventListener('pointermove',function(e){if(!drag)return;
     if(dmode==='pan'){var dx=e.clientX-drag.x,dy=e.clientY-drag.y;moved+=Math.abs(dx)+Math.abs(dy);if(moved>4){m2.ox+=dx;m2.oz+=dy;m2.user=true}drag.x=e.clientX;drag.y=e.clientY;return}
     if(!drag.go&&Math.abs(e.clientX-drag.sx)+Math.abs(e.clientY-drag.sy)<5)return;drag.go=true;
     var r=c2.getBoundingClientRect(),x=(e.clientX-r.left-m2.ox)/m2.s,z=(e.clientY-r.top-m2.oz)/m2.s,sn=.0762;
+    if(dmode==='item'){dragIt.x=x;dragIt.z=z;
+      dragIt.ok=!!pick2d(e.clientX-r.left,e.clientY-r.top);return}
     if(dmode==='fx'){var f=drag.f,nx=Math.round((x+drag.ox)/sn)*sn,nz=Math.round((z+drag.oz)/sn)*sn;if(fitsRoom(f,nx,nz)||!fitsRoom(f,f.x,f.z)){f.x=nx;f.z=nz;drag.moved=1}else if(fitsRoom(f,nx,f.z)){f.x=nx;drag.moved=1}else if(fitsRoom(f,f.x,nz)){f.z=nz;drag.moved=1}}
     else if(dmode==='size'){resizeDrag(drag,x,z)}
     else{var R=S.room;R.doorX=clamp(Math.round((x-drag.off)/sn)*sn,.3,R.w-R.doorW-.1);drag.moved=1}});
   c2.addEventListener('pointerup',function(e){
     if(drag){if(dmode==='pan'&&moved<5){var r=c2.getBoundingClientRect(),qx=e.clientX-r.left,qz=e.clientY-r.top;
         if(doorHit((qx-m2.ox)/m2.s,(qz-m2.oz)/m2.s))toggleDoor();else{var f=pick2d(qx,qz);selectFx(f?f.id:null)}}
+      else if(dmode==='item'){
+        var r2=c2.getBoundingClientRect(),qx=e.clientX-r2.left,qz=e.clientY-r2.top,
+            tf=pick2d(qx,qz),mi=drag.it;
+        if(!drag.go)selectItem(mi.id,true);          // a tap, not a drag
+        else if(!tf)toast('Drop it on a shelf, a table or a floor zone.');
+        else{
+          // The plan looks straight down, so every shelf of a unit sits on
+          // the same spot. The item keeps the shelf it was already on.
+          var wx=(qx-m2.ox)/m2.s,wz=(qz-m2.oz)/m2.s;
+          if(!placeItem(mi.id,tf.id,slotAtWorld(tf,wx,wz,null,mi.level)))
+            toast('Already there.');
+        }
+        dragIt=null;
+      }
       else if(drag.moved){if(dmode==='fx'||dmode==='size'){var ff=drag.f;saveDoc('bpfixtures',ff);syncFD(ff);renderFxCard();toast(dmode==='size'?ff.name+' is now '+toFt(ff.len)+' × '+toFt(ff.dep)+' ft':ff.name+' moved')}else{saveRoom();toast('Door moved')}dirty()}else if(dmode==='door')toggleDoor()}
+    if(dmode==='item')dragIt=null;
     drag=null});
   c2.addEventListener('wheel',function(e){e.preventDefault();zoom2(e.deltaY<0?1.15:1/1.15,e.offsetX,e.offsetY)},{passive:false});
 })();
@@ -651,24 +680,71 @@ function bind3d(){
   var midpt=function(){var k=Object.keys(ptr);if(k.length<2)return null;var a=ptr[k[0]],b=ptr[k[1]];return{x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
   c.addEventListener('contextmenu',function(e){e.preventDefault()});
   var dist=function(){var k=Object.keys(ptr);if(k.length<2)return 1;var a=ptr[k[0]],b=ptr[k[1]];return Math.hypot(a.x-b.x,a.y-b.y)};
-  c.addEventListener('pointerdown',function(e){c.setPointerCapture(e.pointerId);ptr[e.pointerId]={x:e.clientX,y:e.clientY};down={x:e.clientX,y:e.clientY,t:Date.now(),m:0,pan:(e.button===2||e.button===1||e.shiftKey||V.panMode)};if(Object.keys(ptr).length===2){pd=dist();mid=midpt()}});
+  c.addEventListener('pointerdown',function(e){c.setPointerCapture(e.pointerId);ptr[e.pointerId]={x:e.clientX,y:e.clientY};down={x:e.clientX,y:e.clientY,t:Date.now(),m:0,pan:(e.button===2||e.button===1||e.shiftKey||V.panMode)};if(Object.keys(ptr).length===2){pd=dist();mid=midpt()}
+    // With Customize on, starting the drag on an item moves the item rather
+    // than the camera -- in the 3D view and while walking alike.
+    if(V.edit&&!P.ro&&Object.keys(ptr).length===1&&!down.pan){
+      var g=itemUnder(e);
+      if(g){dragIt={id:g.id,cat:'',x:0,z:0,ok:false};down.item=true}
+    }});
   c.addEventListener('pointermove',function(e){var p=ptr[e.pointerId];if(!p)return;var dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+    if(dragIt&&down&&down.item){
+      // The beacon doubles as the drop marker, so you can see where it goes.
+      down.m+=Math.abs(dx)+Math.abs(dy);
+      var t=dropUnder(e,dragIt.id);
+      if(t&&hlG){hlG.visible=true;hlG.position.set(t.p.x,0,t.p.z);hlG.userData.y=t.p.y;hlG.userData.it=null;dragIt.ok=true}
+      else dragIt.ok=false;
+      return}
     if(Object.keys(ptr).length===2){var nd=dist(),nm=midpt();if(V.mode==='3d'){orb.r=clamp(orb.r*pd/nd,3,40);if(mid&&nm)pan3d(nm.x-mid.x,nm.y-mid.y)}pd=nd;mid=nm;down&&(down.m+=99);return}
     if(down)down.m+=Math.abs(dx)+Math.abs(dy);
     if(V.mode==='3d'){if(down&&down.pan)pan3d(dx,dy);else{orb.th-=dx*.006;orb.ph=clamp(orb.ph-dy*.006,.12,1.5)}}else{walk.yaw-=dx*.005;walk.pitch=clamp(walk.pitch-dy*.004,-1.2,1.2)}});
-  var up=function(e){var single=Object.keys(ptr).length===1;delete ptr[e.pointerId];if(down&&single&&down.m<6&&Date.now()-down.t<500&&e.type==='pointerup')pick3d(e);if(!Object.keys(ptr).length)down=null};
+  var up=function(e){var single=Object.keys(ptr).length===1;delete ptr[e.pointerId];
+    if(dragIt&&down&&down.item){
+      var moved=down.m>6,id=dragIt.id;dragIt=null;
+      if(e.type==='pointerup'&&moved){
+        var t=dropUnder(e,id);
+        if(!t)toast('Drop it on a shelf, a table or a floor zone.');
+        else if(!placeItem(id,t.f.id,slotAtWorld(t.f,t.p.x,t.p.z,t.p.y)))toast('Already there.');
+      }else if(e.type==='pointerup')selectItem(id,true);   // a tap, not a drag
+      else updateHL();
+      if(!Object.keys(ptr).length)down=null;
+      return}
+    if(down&&single&&down.m<6&&Date.now()-down.t<500&&e.type==='pointerup')pick3d(e);if(!Object.keys(ptr).length)down=null};
   c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
   c.addEventListener('wheel',function(e){e.preventDefault();if(V.mode==='3d')orb.r=clamp(orb.r*(e.deltaY>0?1.1:.9),3,40)},{passive:false});
 }
+/* What the pointer is over in 3D or while walking. */
+function ray3d(e){
+  var r=$('c3').getBoundingClientRect(),
+      v=new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),
+      rc=new THREE.Raycaster();rc.setFromCamera(v,cam);
+  return rc.intersectObjects(worldG.children,true)}
+function itemUnder(e){
+  var hits=ray3d(e);
+  for(var i=0;i<hits.length;i++)if(hits[i].object.userData.item)
+    return{id:hits[i].object.userData.item};
+  return null}
+/* Where a drop would land: the first shelf, table or floor zone the ray
+   meets, ignoring the item being carried. */
+function dropUnder(e,skipId){
+  var hits=ray3d(e);
+  for(var i=0;i<hits.length;i++){
+    var o=hits[i].object;
+    if(o.userData.item&&o.userData.item===skipId)continue;
+    if(!o.userData.fx)continue;
+    var f=fxById(o.userData.fx);if(!f)continue;
+    return{f:f,p:hits[i].point}}
+  return null}
+
 function pick3d(e){
   var r=$('c3').getBoundingClientRect(),v=new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height)*2+1),rc=new THREE.Raycaster();rc.setFromCamera(v,cam);
   var hits=rc.intersectObjects(worldG.children,true);
   for(var i=0;i<hits.length;i++){var o=hits[i].object;if(o.userData.door){toggleDoor();return}if(o.userData.item){selectItem(o.userData.item,true);return}}
   for(var j=0;j<hits.length;j++){var o2=hits[j].object;if(o2.userData.fx){selectFx(o2.userData.fx);return}}
-  selectFx(null)}
+  clearSel()}
 var last=0;
 function loop(t){
-  if(V.mode!=='3d'&&V.mode!=='walk'){anim=0;return}
+  if(V.mode!=='3d'&&V.mode!=='walk'){anim=0;$('tag3d').style.display='none';return}
   var dt=Math.min(.05,(t-last)/1000||0);last=t;
   if(needBuild)build3d();
   updateCams(dt);
@@ -757,8 +833,73 @@ $('shelf').addEventListener('change',function(e){if(e.target.id==='shSel'){V.she
   window.addEventListener('pointerup',function(e){end(e,false)});window.addEventListener('pointercancel',function(e){end(e,true)});
 })();
 
+/* ============ moving an item by dragging ============
+   The shelf view already allowed this. These work out the slot from a point
+   in the room instead, so the same move can be made on the plan, in 3D and
+   while walking. The maths is the inverse of slotItems(). */
+function slotAtLocal(f,lx,lz,l){
+  var cfg=levelCfg(f,l),tw=cfg.reduce(function(a,s){return a+(+s.w||1)},0);
+  var u=clamp((lx+f.len/2)/f.len,0,.999999)*tw,acc=0,si=0;
+  for(var i=0;i<cfg.length;i++){var w=(+cfg[i].w||1);if(u<acc+w){si=i;break}acc+=w;si=i}
+  var sp=cfg[si],before=0;
+  for(var j=0;j<si;j++)before+=(+cfg[j].w||1);
+  var nr=sp.rows.length,cd=f.dep/nr;
+  var row=clamp(Math.floor((f.dep/2-lz)/cd)+1,1,nr);
+  var nc=sp.rows[row-1],sw=(+sp.w||1)/tw*f.len,x0=-f.len/2+before/tw*f.len;
+  var col=clamp(Math.floor((lx-x0)/(sw/nc))+1,1,nc);
+  return{level:l,space:si+1,row:row,col:col}}
+/* From a point in the room. In 3D the height tells us which shelf; on the
+   flat plan the shelves sit on top of each other, so it keeps the one the
+   item is already on. */
+function slotAtWorld(f,wx,wz,y,keepLevel){
+  var l=1;
+  if(isShelf(f)){
+    if(y==null)l=clamp(keepLevel||1,1,f.levels);
+    else{var best=1e9;for(var k=1;k<=f.levels;k++){var d=Math.abs(plateY(f,k)-y);if(d<best){best=d;l=k}}}
+  }
+  var loc=toLocal(f,wx,wz);
+  return slotAtLocal(f,loc.x,loc.z,l)}
+/* Put an item in a slot, on this fixture or another one. */
+function placeItem(id,fxId,s){
+  var it=S.items.filter(function(i){return i.id===id})[0];if(!it)return false;
+  var f=fxById(fxId);if(!f)return false;
+  if(it.fx===fxId&&it.level===s.level&&it.space===s.space&&it.row===s.row&&it.col===s.col&&!boxOf(it))return false;
+  var old={fx:it.fx,level:it.level,space:it.space,row:it.row,col:it.col};
+  it.fx=fxId;it.level=s.level;it.space=s.space;it.row=s.row;it.col=s.col;
+  it.box='';                       // dragging it out of a container as well
+  fitItem(it);
+  if(isBox(it)){it.stack=0;placeInStack(it);compact(old)}
+  saveDoc('bpitems',it);
+  if(DR&&DR.id===id){DR.fx=it.fx;DR.level=it.level;DR.space=it.space;DR.row=it.row;DR.col=it.col;DR.box=''}
+  V.hl=id;V.scrollHit=true;V.shelfFx=fxId;
+  toast('Moved to '+locText(it));needBuild=true;dirty();return true}
+/* The item nearest a point on the plan, in screen pixels. */
+function pickItem2d(px,pz){
+  var best=null,bd=16;
+  S.fx.forEach(function(f){slotItems(f).forEach(function(si){
+    var w=toWorld(f,si.x,si.z),sx=w.x*m2.s+m2.ox,sz=w.z*m2.s+m2.oz,d=Math.hypot(sx-px,sz-pz);
+    if(d<bd){bd=d;best={it:si.it,f:f}}})});
+  return best}
+var dragIt=null;   // {id, cat, x, z, ok} while an item is being dragged
+
 /* ============ selection / locate ============ */
 function selectFx(id){V.fxSel=id;renderFxCard();if(V.mode==='map')draw2d(performance.now());if(V.tab==='fix'&&id)editFx(id,true)}
+/* Clicking empty space means nothing is selected, so everything that points
+   at something has to go: the fixture card, the beacon, the floating label
+   and the highlight on the shelf. */
+function clearSel(){
+  V.fxSel=null;V.hl=null;
+  $('tag3d').style.display='none';
+  if(hlG){hlG.visible=false;hlG.userData.it=null}
+  renderFxCard();updateHL();
+  if(V.mode==='map')draw2d(performance.now());
+  renderShelf();
+}
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  if(/INPUT|TEXTAREA|SELECT/.test((e.target||{}).tagName))return;
+  clearSel();
+});
 function renderFxCard(){
   var c=$('fxcard'),f=V.fxSel&&fxById(V.fxSel);if(!f||V.mode==='shelf'){c.style.display='none';return}
   c.style.display='block';c.classList.toggle('min',!!V.cardMin);c.classList.toggle('ghost',!!V.cardGhost);
