@@ -1,5 +1,5 @@
 <title>Body Parts</title>
-<meta name="build" content="2026-12-03-room122">
+<meta name="build" content="2026-12-03b-room122">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -183,6 +183,7 @@ h4{margin:14px 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercas
 <input type="file" id="csvIn" accept=".csv,text/csv" hidden>
 <input type="file" id="jsonIn" accept=".json,application/json" hidden>
 
+<script>window.__SEED={"room": {"d": 10.2, "doorW": 1.1, "doorX": 5.6, "du": 5, "w": 6.8, "wu": 4.1}, "fx": [{"cfg": {"1": [{"rows": [2, 2], "w": 1.5}, {"rows": [2, 2], "w": 1}, {"rows": [2, 2], "w": 1}, {"rows": [2, 2], "w": 1}, {"rows": [2, 2], "w": 1}, {"rows": [2, 2], "w": 1}, {"rows": [2, 2], "w": 1}]}, "code": "S2", "cols": 2, "dep": 0.4, "face": 90, "h": 1.83, "id": "fxcgj691sp", "len": 8.5344, "levels": 5, "name": "Shelf 2", "rows": 2, "spaces": 7, "type": "shelf", "x": 0.22860000000000025, "z": 5.410199936601602}, {"code": "S4", "cols": 2, "dep": 0.4, "face": 270, "h": 1.83, "id": "fxfbvo39gf", "len": 4.4958, "levels": 5, "name": "Shelf 4", "rows": 2, "spaces": 4, "type": "shelf", "x": 3.9, "z": 2.7238800331622395}, {"code": "S1", "cols": 2, "dep": 0.4, "face": 180, "h": 1.83, "id": "fxgc874psw", "len": 4.8006, "levels": 3, "name": "Shelf 1", "rows": 2, "spaces": 6, "type": "shelf", "x": 2.9336999756160007, "z": 9.9822}, {"code": "S3", "cols": 2, "dep": 0.4, "face": 0, "h": 1.83, "id": "ws3", "len": 4.038600000000001, "levels": 4, "name": "Shelf 3", "rows": 2, "spaces": 5, "type": "shelf", "x": 2.0623000000000005, "z": 0.22860000000000003}, {"code": "S6", "cols": 2, "dep": 0.4, "face": 270, "h": 1.83, "id": "ws4", "len": 2.3622, "levels": 5, "name": "Shelf 6", "rows": 2, "spaces": 3, "type": "shelf", "x": 6.6, "z": 6.210500000000001}, {"code": "S5", "cols": 2, "dep": 0.4, "face": 0, "h": 1.83, "id": "ws6", "len": 2.6670000000000003, "levels": 5, "name": "Shelf 5", "rows": 2, "spaces": 2, "type": "shelf", "x": 5.023639958059521, "z": 5.2}], "items": [{"cat": "manikin", "col": 1, "fx": "ws6", "id": "28uw9gg7", "level": 2, "name": "Baby Ronnie", "notes": "", "qty": 10, "row": 2, "space": 2, "status": "Available", "tag": "", "type": "Infant (6 mo)"}, {"cat": "part", "col": 1, "fx": "fxfbvo39gf", "id": "a517h4at", "level": 1, "name": "Test", "notes": "", "qty": 1, "row": 1, "space": 1, "status": "Available", "tag": "", "type": ""}, {"cat": "manikin", "col": 2, "fx": "fxgc874psw", "id": "crahnpjy", "level": 1, "name": "Sim Baby Kelly", "notes": "", "qty": 1, "row": 1, "space": 1, "status": "Available", "tag": "", "type": "Infant (6 mo)"}, {"cat": "manikin", "col": 2, "fx": "fxcgj691sp", "id": "dvvryrrg", "level": 1, "name": "Test", "notes": "", "qty": 1, "row": 1, "space": 1, "status": "Available", "tag": "", "type": ""}, {"box": "", "cat": "ear", "col": 1, "contents": "", "fx": "fxcgj691sp", "id": "ew6lhrrc", "level": 5, "name": "Trainer", "notes": "", "qty": 1, "row": 1, "size": "M", "space": 1, "stack": 0, "status": "Available", "tag": "", "type": ""}, {"cat": "head", "col": 1, "fx": "ws3", "id": "m42pccet", "level": 3, "name": "Test", "notes": "", "qty": 1, "row": 1, "space": 3, "stack": 0, "status": "Available", "tag": "", "type": ""}, {"cat": "manikin", "col": 1, "fx": "fxgc874psw", "id": "p0yqz9rv", "level": 1, "name": "Sim Baby Pat", "notes": "", "qty": 1, "row": 1, "space": 1, "status": "Available", "tag": "", "type": "Infant (6 mo)"}, {"cat": "ear", "col": 1, "fx": "ws4", "id": "xa0nqwea", "level": 1, "name": "Test A", "notes": "", "qty": 10, "row": 1, "space": 1, "status": "Available", "tag": "", "type": ""}]};</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 /* ============ data model ============ */
@@ -234,6 +235,7 @@ var DEF_FX=[
  {id:'fl1',name:'Floor – open area',code:'FL1',type:'floor',x:3.5,z:7.6,face:0,len:3.6,dep:2.8,h:.1,levels:1,spaces:2,rows:2,cols:2}
 ];
 var S={room:Object.assign({},DEF_ROOM),fx:DEF_FX.map(function(f){return Object.assign({},f)}),items:[]};
+var SEED=window.__SEED||null;if(SEED){S.room=Object.assign({},DEF_ROOM,SEED.room);S.fx=SEED.fx.map(function(f){return Object.assign({},f)});S.items=SEED.items.map(function(i){return Object.assign({},i)})}
 var V={doorOpen:true,panMode:false,edit:false,mode:'map',tab:'inv',hl:null,fxSel:null,shelfFx:null,q:'',fCat:'',fStat:''};
 
 /* ============ geometry helpers ============ */
@@ -334,13 +336,17 @@ async function initDb(){
   if(!db&&!hasClaude()){try{db=await withTimeout(firebaseDb(),20000)}catch(e){db=null}}
   if(!db){loadLocal();setSync('warn','This device only','Shared storage is not available here, so changes stay in this browser.');renderAll();return}
   try{if(user&&(await withTimeout(user.can('data.write'),8000))===false)P.ro=true}catch(e){}
-  if(FBAPP)startAuth();
+  // Wait for the sign-in state before deciding whether this visit may write,
+  // or the first visit could decide it is read-only and skip seeding the
+  // shelving and items into the database.
+  if(FBAPP)await startAuth();
   try{
     var st=await withTimeout(db.doc('bpsettings/room').get(),20000);
     P.db=db;P.on=true;
     if(!st.exists&&!P.ro){
       await db.doc('bpsettings/room').set(clean(S.room));
       for(var i=0;i<S.fx.length;i++)await db.collection('bpfixtures').doc(S.fx[i].id).set(clean(S.fx[i]));
+      for(var k=0;k<S.items.length;k++)await db.collection('bpitems').doc(S.items[k].id).set(clean(S.items[k]));
     }
     if(st.exists){S.room=Object.assign({},DEF_ROOM,st.data())}
     if(st.exists||!P.ro){
@@ -358,16 +364,19 @@ async function initDb(){
    page follows the same line: look all you like, sign in to change. */
 var AUTH=null,ME=null;
 function startAuth(){
-  if(!FBAPP||!firebase.auth)return;
+  if(!FBAPP||!firebase.auth)return Promise.resolve();
   AUTH=firebase.auth(FBAPP);
-  AUTH.onAuthStateChanged(function(u){
-    ME=u;
-    var b=$('signBtn');if(b)b.textContent=u?'Sign out':'Sign in';
-    P.ro=!u;
-    setSync(u?'ok':'warn',u?'Shared \u00b7 live':'Shared \u00b7 view only',
-      u?'Signed in as '+u.email+'. Everyone sees your changes.'
-       :'Anyone can look. Sign in to change anything.');
-    renderAll();
+  var first=true;
+  return new Promise(function(done){
+    AUTH.onAuthStateChanged(function(u){
+      ME=u;
+      var b=$('signBtn');if(b)b.textContent=u?'Sign out':'Sign in';
+      P.ro=!u;
+      setSync(u?'ok':'warn',u?'Shared \u00b7 live':'Shared \u00b7 view only',
+        u?'Signed in as '+u.email+'. Everyone sees your changes.'
+         :'Anyone can look. Sign in to change anything.');
+      if(first){first=false;done()}else renderAll();
+    });
   });
 }
 document.addEventListener('click',function(e){
@@ -376,8 +385,11 @@ document.addEventListener('click',function(e){
   if(ME){AUTH.signOut();return}
   var em=prompt('Staff email');if(!em)return;
   var pw=prompt('Password');if(pw==null)return;
-  AUTH.signInWithEmailAndPassword(em,pw).catch(function(err){
-    alert('Could not sign in \u2014 '+err.message)});
+  AUTH.signInWithEmailAndPassword(em,pw).then(function(){
+    // Signing in may be what finally allows the first seed to be written,
+    // so start over rather than leaving the page half set up.
+    location.reload();
+  }).catch(function(err){alert('Could not sign in \u2014 '+err.message)});
 });
 
 /* ============ small UI helpers ============ */
