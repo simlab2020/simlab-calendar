@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Body Parts</title>
-<meta name="build" content="2026-12-04-finishes">
+<meta name="build" content="2026-12-04-decking2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -739,10 +739,9 @@ function draw2d(t){
   var g=c2.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
   var C={floor:cssv('--floor'),grid:cssv('--grid'),wall:cssv('--wall'),nb:cssv('--neighbor'),fx:cssv('--fx'),fl:cssv('--fx-line'),ink:cssv('--ink'),mute:cssv('--mute'),acc:cssv('--accent'),hit:cssv('--hit'),panel:cssv('--panel')};
   var R=S.room,s=m2.s,X=function(x){return x*s+m2.ox},Z=function(z){return z*s+m2.oz},P=poly();
-  // neighbouring rooms 123 / 124
+  // The floor next door, drawn plain. It is there to show the shape of
+  // this room, not to label somebody else's.
   g.fillStyle=C.nb;g.fillRect(X(R.wu),Z(0),(R.w-R.wu)*s,R.du*s);
-  g.fillStyle=C.mute;g.font='600 '+clamp(s*.28,10,15)+'px Inter,system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';
-  g.fillText('Rooms 123 / 124',X((R.wu+R.w)/2),Z(R.du/2));
   // floor
   g.beginPath();P.forEach(function(p,i){i?g.lineTo(X(p[0]),Z(p[1])):g.moveTo(X(p[0]),Z(p[1]))});g.closePath();
   g.fillStyle=C.floor;g.fill();
@@ -883,8 +882,8 @@ function init3d(){
   camO=new THREE.PerspectiveCamera(45,1,.1,100);camW=new THREE.PerspectiveCamera(70,1,.05,60);camW.rotation.order='YXZ';cam=camO;
   // Ambient fill only. The room's own light comes from the ceiling
   // troffers built in build3d, so moving a wall moves the lighting with it.
-  scene.add(new THREE.HemisphereLight(0xf7faff,0x97a2ab,.52));
-  var dl=new THREE.DirectionalLight(0xfff8ec,.26);dl.position.set(5,12,4);scene.add(dl);
+  scene.add(new THREE.HemisphereLight(0xf7faff,0x9aa5ae,.62));
+  var dl=new THREE.DirectionalLight(0xfff8ec,.22);dl.position.set(5,12,4);scene.add(dl);
   worldG=new THREE.Group();scene.add(worldG);hlG=new THREE.Group();scene.add(hlG);
   var bm=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,3.4,12),new THREE.MeshBasicMaterial({color:0xf5b700,transparent:true,opacity:.45,depthWrite:false}));bm.position.y=1.7;hlG.add(bm);
   var rg=new THREE.Mesh(new THREE.RingGeometry(.14,.2,32),new THREE.MeshBasicMaterial({color:0xf5b700,side:THREE.DoubleSide,transparent:true,opacity:.9,depthWrite:false}));rg.rotation.x=-Math.PI/2;rg.position.y=.02;rg.name='ring';hlG.add(rg);hlG.visible=false;
@@ -943,20 +942,35 @@ function blobTex(){
 var WIRE=null;
 function wireTex(){
   if(WIRE)return WIRE;
+  // One tile of decking, about 10cm square: two wires across, one along.
+  // Drawn thick on purpose - a single hairline per tile is what made the
+  // shelves vanish at a distance, because the cut-out test rounds a faint
+  // half-covered pixel down to nothing.
   var c=document.createElement('canvas');c.width=c.height=64;
   var g=c.getContext('2d');g.clearRect(0,0,64,64);
-  g.strokeStyle='rgba(205,214,220,.95)';g.lineWidth=9;
-  g.beginPath();g.moveTo(32,0);g.lineTo(32,64);g.stroke();
-  g.lineWidth=5;g.beginPath();g.moveTo(0,32);g.lineTo(64,32);g.stroke();
+  g.lineCap='square';
+  g.strokeStyle='rgba(212,220,226,.98)';g.lineWidth=9;
+  g.beginPath();g.moveTo(16,0);g.lineTo(16,64);g.moveTo(48,0);g.lineTo(48,64);g.stroke();
+  g.strokeStyle='rgba(226,233,238,.98)';g.lineWidth=12;
+  g.beginPath();g.moveTo(0,32);g.lineTo(64,32);g.stroke();
   WIRE=new THREE.CanvasTexture(c);
   WIRE.wrapS=WIRE.wrapT=THREE.RepeatWrapping;
   return WIRE}
 function shelfMat(f){
   var t=wireTex().clone();t.needsUpdate=true;
   t.wrapS=t.wrapT=THREE.RepeatWrapping;
-  t.repeat.set(Math.max(2,Math.round(f.len*14)),Math.max(2,Math.round(f.dep*14)));
-  return new THREE.MeshLambertMaterial({map:t,color:0xdfe6ea,transparent:true,
-    alphaTest:.25,side:THREE.DoubleSide})}
+  t.repeat.set(Math.max(2,Math.round(f.len*10)),Math.max(2,Math.round(f.dep*10)));
+  // Without this the wires blur into a grey smear the moment you look along
+  // a shelf rather than down at it, which is most of the time in the walk.
+  try{t.anisotropy=Math.min(8,R3.capabilities.getMaxAnisotropy())}catch(e){}
+  return new THREE.MeshLambertMaterial({map:t,color:0xe3e9ed,
+    alphaTest:.4,side:THREE.DoubleSide})}
+/* A faint sheet under each deck. Real wire shelving is see-through, but a
+   shelf you can see the far wall through stops reading as a shelf; this
+   gives the eye a surface without hiding what is on the one below. */
+function deckMat(){
+  return new THREE.MeshLambertMaterial({color:0xdde4e9,transparent:true,
+    opacity:.34,side:THREE.DoubleSide,depthWrite:false})}
 function build3d(){
   if(!R3)return;needBuild=false;
   while(worldG.children.length){var c=worldG.children[0];worldG.remove(c);c.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material&&o.material.map)o.material.map.dispose();if(o.material)o.material.dispose()})}
@@ -974,7 +988,6 @@ function build3d(){
   var fl=new THREE.Mesh(new THREE.ShapeGeometry(sh),floorMat);fl.rotation.x=-Math.PI/2;worldG.add(fl);
   // neighbours
   var nb=new THREE.Mesh(new THREE.PlaneGeometry(R.w-R.wu,R.du),new THREE.MeshLambertMaterial({color:0x9aa8b3}));nb.rotation.x=-Math.PI/2;nb.position.set((R.wu+R.w)/2,.004,R.du/2);worldG.add(nb);
-  var nl=label3('Rooms 123 / 124',1.2);nl.position.set((R.wu+R.w)/2,.9,R.du/2);worldG.add(nl);
   // walls
   var wm=new THREE.MeshLambertMaterial({color:cssv('--wall')||'#2b3a46',transparent:true,opacity:.22,side:THREE.DoubleSide});wallMats.push(wm);fadeMats.push(wm);
   var trimM=new THREE.MeshLambertMaterial({color:0x4e5a63,transparent:true,opacity:.22,side:THREE.DoubleSide});fadeMats.push(trimM);
@@ -1014,7 +1027,9 @@ function build3d(){
   var lrow=clamp(Math.round(Math.sqrt(4*R.d/Math.max(.5,R.w))),1,4),
       lcol=clamp(Math.floor(4/lrow),1,4);
   for(var la=0;la<lcol;la++)for(var lb=0;lb<lrow;lb++){
-    var L3=new THREE.PointLight(0xfff6e6,.38,Math.max(R.w,R.d)*1.2,1);
+    // Dim and far-reaching rather than bright and local: a strong lamp
+    // close to a wall prints a hard bright disc on it.
+    var L3=new THREE.PointLight(0xfff6e6,.24,Math.max(R.w,R.d)*2.2,1);
     L3.position.set(R.w*(la+.5)/lcol,CH-.18,R.d*(lb+.5)/lrow);worldG.add(L3)}
   // door leaf (open, swung into the room)
   var dxp=clamp(R.doorX,.2,R.w-.4),dwp=clamp(R.doorW,.6,R.w-dxp-.05),ddx=Math.sin(.09),ddz=-Math.cos(.09);
@@ -1030,12 +1045,16 @@ function build3d(){
         new THREE.MeshBasicMaterial({map:blobTex(),transparent:true,depthWrite:false}));
       shw.rotation.x=-Math.PI/2;shw.position.y=.005;shw.renderOrder=-1;g.add(shw)}
     if(isShelf(f)){
-      var wire=shelfMat(f);
+      var wire=shelfMat(f),deck=deckMat();
       for(var l=1;l<=f.levels;l++){
+        var fillp=new THREE.Mesh(new THREE.PlaneGeometry(f.len,f.dep),deck);
+        fillp.rotation.x=-Math.PI/2;fillp.position.y=plateY(f,l)-.011;add(fillp);
         var pl=new THREE.Mesh(new THREE.PlaneGeometry(f.len,f.dep),wire);
         pl.rotation.x=-Math.PI/2;pl.position.y=plateY(f,l)-.004;add(pl);
         // a chrome lip along the front edge, as the real ones have
         add(box(f.len,.016,.016,frame,0,plateY(f,l),f.dep/2-.008))}
+      var topf=new THREE.Mesh(new THREE.PlaneGeometry(f.len,f.dep),deck);
+      topf.rotation.x=-Math.PI/2;topf.position.y=f.h-.017;add(topf);
       var top=new THREE.Mesh(new THREE.PlaneGeometry(f.len,f.dep),wire);
       top.rotation.x=-Math.PI/2;top.position.y=f.h-.01;add(top);
       for(var i=0;i<=f.spaces;i++){var px=-f.len/2+f.len*i/f.spaces;[-1,1].forEach(function(sg){
