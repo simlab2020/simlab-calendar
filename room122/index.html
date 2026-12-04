@@ -1,23 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Body Parts</title>
-<meta name="build" content="2026-12-03c-dragmove">
+<meta name="build" content="2026-12-04-workflow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
 <style>
 /* Layout: one top bar, a large working view on the left (2D / 3D / Walk / Shelf), a tabbed inventory panel on the right (below on phones). Fixture card floats over the view and can be moved, minimized or made see-through. */
 :root{
   --bg:#eceff1;--panel:#ffffff;--ink:#14212b;--mute:#5b6a75;--line:#d8dfe3;--soft:#f3f6f7;
-  --accent:#0b7285;--accent-ink:#ffffff;--hit:#f5b700;--bad:#c0392b;--ok:#1c8a4f;
+  --accent:#2d6cb5;--accent-ink:#ffffff;--hit:#e0b36a;--bad:#c0392b;--ok:#1c8a4f;
   --floor:#fbfcfc;--grid:#e6ebee;--wall:#2b3a46;--neighbor:#dde3e7;--fx:#cfd8de;--fx-line:#7f8f9b;
   --font:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
   box-sizing:border-box;
 }
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0c1317;--panel:#141e25;--ink:#e6edf1;--mute:#93a4af;--line:#25343d;--soft:#1a262e;
-  --accent:#3bbcd6;--accent-ink:#06222a;--hit:#ffc933;--bad:#ff7b6b;--ok:#4cd68a;
+  --accent:#5aa0e6;--accent-ink:#06222a;--hit:#e0b36a;--bad:#ff7b6b;--ok:#4cd68a;
   --floor:#18232a;--grid:#1f2d35;--wall:#8da1ae;--neighbor:#202d35;--fx:#34454f;--fx-line:#6f8593;color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0c1317;--panel:#141e25;--ink:#e6edf1;--mute:#93a4af;--line:#25343d;--soft:#1a262e;
-  --accent:#3bbcd6;--accent-ink:#06222a;--hit:#ffc933;--bad:#ff7b6b;--ok:#4cd68a;
+  --accent:#5aa0e6;--accent-ink:#06222a;--hit:#e0b36a;--bad:#ff7b6b;--ok:#4cd68a;
   --floor:#18232a;--grid:#1f2d35;--wall:#8da1ae;--neighbor:#202d35;--fx:#34454f;--fx-line:#6f8593;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -87,7 +90,55 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #tag3d small{display:block;font-weight:500;font-family:var(--mono);font-size:11px}
 #pad{left:10px;bottom:10px;display:none;grid-template-columns:repeat(3,46px);gap:4px}
 #pad button{height:46px;padding:0;font-size:17px;user-select:none;opacity:.92}
-#toast{position:absolute;left:50%;top:46px;transform:translateX(-50%);background:rgba(15,25,32,.94);color:#fff;padding:8px 14px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;max-width:calc(100% - 24px);text-align:center}
+#toast{position:absolute;left:50%;top:46px;transform:translateX(-50%);background:rgba(15,25,32,.95);color:#fff;padding:9px 14px;border-radius:11px;font-size:13px;opacity:0;transition:opacity .25s;z-index:9;max-width:calc(100% - 24px);text-align:center;display:flex;gap:10px;align-items:center;box-shadow:0 8px 26px rgba(0,0,0,.3)}
+#toast{pointer-events:none}
+#toast:has(.tact){pointer-events:auto}
+#toast .tact{background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:7px;padding:3px 11px;font-size:12px;font-weight:600;cursor:pointer}
+#toast .tact:hover{background:rgba(255,255,255,.14)}
+/* photographs */
+.th{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:8px;object-fit:cover;background:var(--soft);border:1px solid var(--line)}
+.th.ph{color:var(--mute)}
+#lightbox{display:none;position:fixed;inset:0;z-index:70;background:rgba(10,16,20,.86);align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:20px;cursor:zoom-out}
+#lightbox img{max-width:min(92vw,900px);max-height:76vh;border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+#lightbox div{color:#fff;font-weight:600;text-align:center}
+#lightbox small{display:block;font:500 12px var(--mono);opacity:.75;margin-top:3px}
+.photorow{display:flex;gap:10px;align-items:center;margin:8px 0}
+.photorow .th{width:84px;height:84px}
+/* grouped inventory */
+.grp-h{position:sticky;top:0;z-index:2;background:var(--panel);padding:9px 4px 5px;margin-top:10px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:8px}
+.grp-h b{font-size:13px;letter-spacing:.02em}
+.grp-h span{font:500 11px var(--mono);color:var(--mute);margin-left:auto}
+/* out on loan */
+.outpill{font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;margin-left:4px;white-space:nowrap;background:color-mix(in srgb,var(--hit) 30%,var(--panel));border:1px solid var(--hit);color:var(--ink)}
+.outbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--hit);background:color-mix(in srgb,var(--hit) 16%,var(--panel));border-radius:10px;padding:8px 11px;margin:8px 0;font-size:13px}
+.outbar b{font-weight:600}
+.hist{font:500 11.5px var(--mono);color:var(--mute);line-height:1.5}
+/* count mode */
+#count{display:none;position:fixed;inset:0;z-index:65;background:var(--bg);flex-direction:column}
+#count .ch{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+#count .ch b{font-size:16px}
+#count .cb{flex:1;overflow:auto;padding:14px;max-width:760px;width:100%;margin:0 auto}
+#count .crow{display:flex;gap:12px;align-items:center;padding:11px 6px;border-bottom:1px solid var(--line)}
+#count .crow .nm{flex:1;min-width:0;font-weight:600;font-size:15px}
+#count .crow .lc{font:500 11.5px var(--mono);color:var(--mute)}
+#count .stp2{display:flex;gap:8px;align-items:center}
+#count .stp2 button{width:46px;height:46px;font-size:20px;font-weight:700;padding:0}
+#count .stp2 b{min-width:34px;text-align:center;font-size:19px;font-variant-numeric:tabular-nums}
+#count .prog{height:4px;background:var(--line);border-radius:3px;overflow:hidden;flex-basis:100%}
+#count .prog i{display:block;height:100%;background:var(--accent)}
+/* labels for printing */
+@media print{
+  body>*{display:none!important}
+  #sheet{display:block!important;position:static!important}
+}
+#sheet{display:none;position:fixed;inset:0;z-index:80;background:#fff;color:#111;overflow:auto;padding:14px}
+#sheet .pg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#sheet .lbl{border:1px solid #bbb;border-radius:8px;padding:8px;display:flex;gap:8px;align-items:center;break-inside:avoid}
+#sheet .lbl .qr{width:74px;height:74px;flex:none;display:flex;align-items:center;justify-content:center}
+#sheet .lbl .tx b{display:block;font:700 15px system-ui,sans-serif}
+#sheet .lbl .tx span{display:block;font:600 11px ui-monospace,monospace;color:#444}
+#sheet .bar{display:flex;gap:8px;margin-bottom:12px;align-items:center}
+@media print{#sheet .bar{display:none}}
 #shelf{position:absolute;inset:0;overflow:auto;padding:12px;display:none}
 #shelf .hd{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
 #shelf .hd select{font-weight:600;max-width:100%}
@@ -180,6 +231,10 @@ h4{margin:14px 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercas
     <div class="pane" id="p-fix"></div>
   </aside>
 </div>
+<div id="lightbox"></div>
+<div id="count"></div>
+<div id="sheet"></div>
+<input type="file" id="photoIn" accept="image/*" capture="environment" hidden>
 <input type="file" id="csvIn" accept=".csv,text/csv" hidden>
 <input type="file" id="jsonIn" accept=".json,application/json" hidden>
 
@@ -262,7 +317,8 @@ function placeInStack(d){if(!d.fx){d.stack=0;return}var arr=slotBoxes(d,d.id),po
 function compact(loc){slotBoxes(loc,null).forEach(function(c,i){if(c.stack!==i+1){c.stack=i+1;saveDoc('bpitems',c)}})}
 function stackMove(id,dir){var it=S.items.filter(function(i){return i.id===id})[0];if(!it)return;var arr=slotBoxes(it,null),idx=arr.indexOf(it),j=idx+dir;if(idx<0||j<0||j>=arr.length)return;arr.splice(idx,1);arr.splice(j,0,it);arr.forEach(function(c,i){if(c.stack!==i+1){c.stack=i+1;saveDoc('bpitems',c)}});if(DR&&DR.id===id)DR.stack=it.stack;V.hl=id;toast(dir>0?'Moved up the stack':'Moved down the stack');dirty()}
 function release(c){inside(c).forEach(function(i){i.box='';i.fx=c.fx;i.level=c.level;i.space=c.space;i.row=c.row;i.col=c.col;saveDoc('bpitems',i)})}
-function putInBox(id,boxId){var it=S.items.filter(function(i){return i.id===id})[0],bx=S.items.filter(function(i){return i.id===boxId})[0];if(!it||!bx||isBox(it)||!isBox(bx))return;it.box=boxId;saveDoc('bpitems',it);if(DR&&DR.id===id)DR.box=boxId;V.hl=id;toast('Put in '+bx.name);dirty()}
+function putInBox(id,boxId){var it=S.items.filter(function(i){return i.id===id})[0],bx=S.items.filter(function(i){return i.id===boxId})[0];if(!it||!bx||isBox(it)||!isBox(bx))return;
+  var was=snapOf(it);it.box=boxId;saveDoc('bpitems',it);if(DR&&DR.id===id)DR.box=boxId;V.hl=id;offerUndo('Put in '+bx.name,was);dirty()}
 function itemsOf(f){return S.items.filter(function(i){return i.fx===f.id&&!boxOf(i)})}
 function qtyOf(f){return S.items.filter(function(i){return !isBox(i)&&homeOf(i).fx===f.id}).reduce(function(a,i){return a+(+i.qty||1)},0)}
 function levelCfg(f,l){var c=f.cfg&&f.cfg[l];if(c&&c.length)return c;var a=[];for(var i=0;i<f.spaces;i++){var r=[];for(var j=0;j<f.rows;j++)r.push(f.cols);a.push({w:1,rows:r})}return a}
@@ -357,7 +413,229 @@ async function initDb(){
     if(!FBAPP)setSync(P.ro?'warn':'ok',P.ro?'View only':'Shared · live',P.ro?'You can look but not change the inventory.':'Everyone with access sees the same inventory.');
   }catch(e){loadLocal();P.on=false;P.db=null;setSync('warn','This device only',e&&e.code==='permission-denied'?'The database rules do not allow reading. This browser keeps its own copy.':'Could not reach shared storage.')}
   renderAll();
+  fromSlotHash();
 }
+
+/* ============ printable shelf labels ============
+   The room already runs on printed cards hanging off the shelf edge. These
+   are the same thing with a code on them: scan it with a phone camera and
+   this page opens at that shelf. The code is readable on its own, so a
+   label still works when nobody feels like scanning. */
+function slotCode(f,l,sp){return (f.code||f.name)+'-'+l+'-'+sp}
+function slotUrl(f,l,sp){
+  return location.origin+location.pathname+'#slot='+
+    encodeURIComponent(f.id+'|'+l+'|'+sp)}
+function qrInto(el,text){
+  // Loaded only when labels are printed, and the label still works if the
+  // library cannot be reached.
+  function draw(){
+    try{new QRCode(el,{text:text,width:74,height:74,correctLevel:QRCode.CorrectLevel.M})}
+    catch(e){el.textContent=''}}
+  if(window.QRCode)return draw();
+  loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js')
+    .then(draw).catch(function(){el.innerHTML='<span style="font:600 10px sans-serif;color:#777">scan code<br>unavailable</span>'})}
+function openLabels(){
+  var f=fxById(V.shelfFx)||S.fx[0];
+  if(!f){toast('No shelving to label.');return}
+  var w=$('sheet');
+  var rows='';
+  var n=isShelf(f)?f.levels:1;
+  for(var l=n;l>=1;l--){
+    var cfg=levelCfg(f,l);
+    for(var sp=1;sp<=cfg.length;sp++){
+      var here=itemsOf(f).filter(function(x){return x.level===l&&x.space===sp});
+      var names=here.slice(0,3).map(function(x){return x.name}).join(', ');
+      rows+='<div class="lbl"><div class="qr" data-qr="'+esc(slotUrl(f,l,sp))+'"></div>'+
+        '<div class="tx"><b>'+esc(levelName(f,l))+' \u00b7 Space '+sp+'</b>'+
+        '<span>'+esc(slotCode(f,l,sp))+'</span>'+
+        '<span style="color:#111;font:500 11px system-ui">'+esc(names||'\u2014')+'</span></div></div>'}}
+  w.innerHTML='<div class="bar"><b style="font:700 16px system-ui">'+esc(f.name)+
+    ' \u2014 shelf labels</b><select id="lblFx">'+
+    S.fx.map(function(x){return'<option value="'+esc(x.id)+'"'+(x.id===f.id?' selected':'')+'>'+esc(x.name)+'</option>'}).join('')+
+    '</select><button onclick="window.print()">Print</button>'+
+    '<button id="lblClose">Close</button></div><div class="pg">'+rows+'</div>';
+  w.style.display='block';
+  w.querySelectorAll('[data-qr]').forEach(function(el){qrInto(el,el.dataset.qr)});
+  $('lblClose').onclick=function(){w.style.display='none'};
+  $('lblFx').onchange=function(){V.shelfFx=this.value;openLabels()}}
+
+/* Arriving from a scanned label: #slot=fixtureId|level|space */
+function fromSlotHash(){
+  var m=/[#&]slot=([^&]+)/.exec(location.hash||'');
+  if(m){
+    var parts=decodeURIComponent(m[1]).split('|'),f=fxById(parts[0]);
+    if(f){V.shelfFx=f.id;V.fxSel=f.id;V.lay=null;setView('shelf');
+      toast(f.name+' \u00b7 '+levelName(f,+parts[1]||1)+' \u00b7 Space '+(parts[2]||1));
+      return true}
+  }
+  var mi=/[#&]item=([^&]+)/.exec(location.hash||'');
+  if(mi){var id=decodeURIComponent(mi[1]);
+    if(S.items.filter(function(i){return i.id===id})[0]){selectItem(id,true);return true}}
+  return false}
+window.addEventListener('hashchange',fromSlotHash);
+
+/* ============ count mode ============
+   An inventory count is a walk, not a search. One shelf at a time, big
+   buttons, and a way to see how far through you are. */
+var CNT=null;
+function startCount(){
+  if(!S.fx.length){toast('No shelving to count.');return}
+  CNT={fi:0,lv:1};
+  var f=S.fx[0];CNT.lv=isShelf(f)?f.levels:1;   // start at the top shelf
+  renderCount();$('count').style.display='flex'}
+function stopCount(){CNT=null;$('count').style.display='none';renderAll()}
+function countSteps(){
+  var out=[];
+  S.fx.forEach(function(f,fi){
+    var n=isShelf(f)?f.levels:1;
+    for(var l=n;l>=1;l--)out.push({fi:fi,lv:l})});
+  return out}
+function countAt(){
+  var steps=countSteps();
+  for(var i=0;i<steps.length;i++)
+    if(steps[i].fi===CNT.fi&&steps[i].lv===CNT.lv)return i;
+  return 0}
+function countGo(d){
+  var steps=countSteps(),i=countAt()+d;
+  if(i<0||i>=steps.length){
+    if(i>=steps.length){toast('That is the whole room counted.');stopCount();return}
+    return}
+  CNT.fi=steps[i].fi;CNT.lv=steps[i].lv;renderCount()}
+function countBump(id,by){
+  var it=S.items.filter(function(i){return i.id===id})[0];if(!it)return;
+  it.qty=Math.max(0,(+it.qty||0)+by);
+  saveDoc('bpitems',it);renderCount();dirty()}
+function renderCount(){
+  if(!CNT)return;
+  var f=S.fx[CNT.fi],steps=countSteps(),i=countAt(),
+      here=itemsOf(f).filter(function(x){return x.level===CNT.lv}),
+      pct=Math.round((i+1)/steps.length*100);
+  var h='<div class="ch"><b>'+esc(f.name)+'</b>'+
+    '<span class="mute mono">'+esc(levelName(f,CNT.lv))+'</span>'+
+    '<span style="flex:1"></span>'+
+    '<button id="cPrev">\u2190 Back</button>'+
+    '<button id="cNext" class="btn-p">Next \u2192</button>'+
+    '<button id="cDone">Finish</button>'+
+    '<div class="prog"><i style="width:'+pct+'%"></i></div>'+
+    '<span class="mute" style="font-size:12px">'+(i+1)+' of '+steps.length+
+    ' \u00b7 walk the room and make the numbers match</span></div>';
+  h+='<div class="cb">';
+  if(!here.length)h+='<div class="empty"><b>Nothing recorded here</b>If there is something on this shelf, add it from the Shelf view.</div>';
+  else h+=here.sort(function(a,b){return (a.space-b.space)||(a.row-b.row)||(a.col-b.col)}).map(function(it){
+    return'<div class="crow">'+thumb(it,46)+
+      '<div style="flex:1;min-width:0"><div class="nm">'+esc(it.name)+
+        (it.out?'<span class="outpill">out</span>':'')+'</div>'+
+      '<div class="lc">Space '+it.space+' \u00b7 R'+it.row+' \u00b7 C'+it.col+
+        (it.out?' \u00b7 '+esc(outText(it)):'')+'</div></div>'+
+      '<span class="stp2"><button data-cm="'+esc(it.id)+'">\u2212</button>'+
+      '<b>'+(+it.qty||0)+'</b>'+
+      '<button data-cp="'+esc(it.id)+'">+</button></span></div>'}).join('');
+  h+='</div>';
+  $('count').innerHTML=h;
+  $('cPrev').onclick=function(){countGo(-1)};
+  $('cNext').onclick=function(){countGo(1)};
+  $('cDone').onclick=stopCount;
+  $('count').querySelectorAll('[data-cm]').forEach(function(b){
+    b.onclick=function(){countBump(b.dataset.cm,-1)}});
+  $('count').querySelectorAll('[data-cp]').forEach(function(b){
+    b.onclick=function(){countBump(b.dataset.cp,1)}})}
+
+/* ============ a photograph of the thing itself ============
+   No drawing settles "is this the one?" the way a picture does. Shrunk to
+   something a database row can carry, so there is no second place to set
+   up and nothing else to go wrong. */
+function shrinkImage(file,cb){
+  var fr=new FileReader();
+  fr.onload=function(){
+    var im=new Image();
+    im.onload=function(){
+      var max=520,w=im.width,h=im.height,sc=Math.min(1,max/Math.max(w,h));
+      var c=document.createElement('canvas');
+      c.width=Math.round(w*sc);c.height=Math.round(h*sc);
+      c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+      var q=.72,out=c.toDataURL('image/jpeg',q);
+      // Firestore holds a megabyte a document; stay far under it.
+      while(out.length>170000&&q>.35){q-=.12;out=c.toDataURL('image/jpeg',q)}
+      if(out.length>170000){
+        var c2=document.createElement('canvas');
+        c2.width=Math.round(c.width*.7);c2.height=Math.round(c.height*.7);
+        c2.getContext('2d').drawImage(c,0,0,c2.width,c2.height);
+        out=c2.toDataURL('image/jpeg',.6)}
+      cb(out)};
+    im.onerror=function(){toast('That image could not be read.')};
+    im.src=fr.result};
+  fr.onerror=function(){toast('That file could not be read.')};
+  fr.readAsDataURL(file)}
+
+function setPhoto(id,dataUrl){
+  var it=S.items.filter(function(i){return i.id===id})[0];if(!it)return;
+  it.photo=dataUrl||'';
+  saveDoc('bpitems',it);
+  if(DR&&DR.id===id)DR.photo=it.photo;
+  toast(dataUrl?'Photo added':'Photo removed');actDone()}
+
+function thumb(it,px){
+  return it.photo
+    ? '<img class="th" src="'+it.photo+'" alt="" style="width:'+px+'px;height:'+px+'px">'
+    : '<span class="th ph" style="width:'+px+'px;height:'+px+'px">'+icon(it.cat,Math.round(px*.62))+'</span>'}
+
+function showPhoto(id){
+  var it=S.items.filter(function(i){return i.id===id})[0];
+  if(!it||!it.photo)return;
+  var w=$('lightbox');
+  w.innerHTML='<img src="'+it.photo+'" alt="'+esc(it.name)+'"><div>'+
+    esc(it.name)+'<small>'+esc(locText(it))+'</small></div>';
+  w.style.display='flex'}
+document.addEventListener('click',function(e){
+  if(e.target.id==='lightbox')$('lightbox').style.display='none'});
+
+/* ============ taking things out and putting them back ============
+   The shelf says where a thing lives. This says where it is. A work-study
+   takes an ear trainer to 103 for the afternoon; until it comes back, the
+   honest answer to "where is it" is their name, not a shelf. */
+var WHO_KEY='bp122_who';
+function whoAmI(){try{return localStorage.getItem(WHO_KEY)||''}catch(e){return''}}
+function setWho(n){try{localStorage.setItem(WHO_KEY,n)}catch(e){}}
+function outAge(o){
+  if(!o||!o.at)return'';
+  var d=Math.floor((Date.now()-o.at)/86400000);
+  return d<=0?'today':d===1?'since yesterday':'for '+d+' days'}
+function outText(it){
+  var o=it.out;if(!o)return'';
+  return'With '+(o.by||'someone')+' '+outAge(o)}
+function takeOut(id){
+  var it=S.items.filter(function(i){return i.id===id})[0];if(!it)return;
+  var who=prompt('Who is taking it?',whoAmI()||'');
+  if(who==null)return;who=who.trim();if(!who)return;
+  setWho(who);
+  var why=prompt('What for? (optional \u2014 a room, a class, a repair)','')||'';
+  it.out={by:who,at:Date.now(),why:why.trim()};
+  it.hist=(it.hist||[]).slice(-19);
+  it.hist.push({a:'out',by:who,at:it.out.at,why:why.trim()});
+  saveDoc('bpitems',it);
+  if(DR&&DR.id===id){DR.out=it.out;DR.hist=it.hist}
+  toast(it.name+' \u2014 out with '+who);actDone()}
+function putBack(id){
+  var it=S.items.filter(function(i){return i.id===id})[0];if(!it||!it.out)return;
+  var o=it.out;
+  it.hist=(it.hist||[]).slice(-19);
+  it.hist.push({a:'in',by:whoAmI()||o.by,at:Date.now()});
+  it.out=null;
+  saveDoc('bpitems',it);
+  if(DR&&DR.id===id){DR.out=null;DR.hist=it.hist}
+  toast(it.name+' is back on '+locText(it));actDone()}
+/* The item panel refuses to redraw while something inside it has focus,
+   so that half-typed text is never swept away. A button you just pressed
+   counts as focus, which would leave the panel showing the old state --
+   so these let go of it first. */
+function actDone(){
+  var a=document.activeElement;
+  if(a&&a.blur&&$('p-item')&&$('p-item').contains(a))a.blur();
+  renderAll()}
+function fmtWhen(ms){
+  var d=new Date(ms);
+  return d.toLocaleDateString(undefined,{month:'short',day:'numeric'})+' '+
+         d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}
 
 /* ============ staff sign-in ============
    The board's rules let anyone read and only signed-in staff write, so this
@@ -394,7 +672,33 @@ document.addEventListener('click',function(e){
 
 /* ============ small UI helpers ============ */
 var toastT=0;
-function toast(m){var t=$('toast');t.textContent=m;t.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(function(){t.style.opacity=0},2600)}
+function toast(m,action,label){
+  var t=$('toast');t.innerHTML='';
+  t.appendChild(document.createTextNode(m));
+  if(action){var b=document.createElement('button');b.className='tact';
+    b.textContent=label||'Undo';
+    b.onclick=function(){t.style.opacity=0;action()};
+    t.appendChild(b)}
+  t.style.opacity=1;clearTimeout(toastT);
+  toastT=setTimeout(function(){t.style.opacity=0},action?7000:2600)}
+
+/* One step back. Moving something across the room with a drag is easy to
+   do by accident and hard to spot, so every move offers its own way back. */
+var UNDO=null;
+function offerUndo(label,snap){
+  UNDO={label:label,snap:snap};
+  toast(label,function(){doUndo()},'Undo')}
+function doUndo(){
+  if(!UNDO)return;
+  var s=UNDO.snap,it=S.items.filter(function(i){return i.id===s.id})[0];
+  if(!it){toast('That item is gone.');UNDO=null;return}
+  ['fx','level','space','row','col','box','stack','qty'].forEach(function(k){
+    if(s[k]!==undefined)it[k]=s[k]});
+  saveDoc('bpitems',it);
+  if(DR&&DR.id===it.id)DR=Object.assign({},it);
+  V.hl=it.id;UNDO=null;needBuild=true;toast('Put back');renderAll()}
+function snapOf(it){return{id:it.id,fx:it.fx,level:it.level,space:it.space,
+  row:it.row,col:it.col,box:it.box,stack:it.stack,qty:it.qty}}
 var rq=0,needRoom=false;
 function dirty(){if(rq)return;rq=requestAnimationFrame(function(){rq=0;renderAll()})}
 function opts(n,sel,lab){var s='';for(var i=1;i<=n;i++)s+='<option value="'+i+'"'+(i==sel?' selected':'')+'>'+esc(lab?lab(i):i)+'</option>';return s}
@@ -589,6 +893,26 @@ function applyWallMode(){wallMats.forEach(function(m){var wk=V.mode==='walk';m.o
 function label3(text,sc){var cv=document.createElement('canvas');cv.width=256;cv.height=64;var g=cv.getContext('2d');g.fillStyle='rgba(20,33,43,.85)';g.fillRect(0,8,256,48);g.fillStyle='#fff';g.font='600 30px Inter,system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(text,128,33);
   var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));sp.scale.set(1.0*(sc||1),.25*(sc||1),1);sp.renderOrder=5;return sp}
 function box(w,h,d,mat,x,y,z){var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);return m}
+/* Chrome wire shelving, drawn as a see-through grid rather than a solid
+   grey slab. One canvas, reused by every shelf; each fixture gets its own
+   material so the grid can repeat at the right size for its dimensions. */
+var WIRE=null;
+function wireTex(){
+  if(WIRE)return WIRE;
+  var c=document.createElement('canvas');c.width=c.height=64;
+  var g=c.getContext('2d');g.clearRect(0,0,64,64);
+  g.strokeStyle='rgba(205,214,220,.95)';g.lineWidth=9;
+  g.beginPath();g.moveTo(32,0);g.lineTo(32,64);g.stroke();
+  g.lineWidth=5;g.beginPath();g.moveTo(0,32);g.lineTo(64,32);g.stroke();
+  WIRE=new THREE.CanvasTexture(c);
+  WIRE.wrapS=WIRE.wrapT=THREE.RepeatWrapping;
+  return WIRE}
+function shelfMat(f){
+  var t=wireTex().clone();t.needsUpdate=true;
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.repeat.set(Math.max(2,Math.round(f.len*14)),Math.max(2,Math.round(f.dep*14)));
+  return new THREE.MeshLambertMaterial({map:t,color:0xdfe6ea,transparent:true,
+    alphaTest:.25,side:THREE.DoubleSide})}
 function build3d(){
   if(!R3)return;needBuild=false;
   while(worldG.children.length){var c=worldG.children[0];worldG.remove(c);c.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material&&o.material.map)o.material.map.dispose();if(o.material)o.material.dispose()})}
@@ -610,14 +934,22 @@ function build3d(){
   if(!V.doorOpen){ddx=1;ddz=0}
   var lf=box(dwp,2.05,.04,new THREE.MeshLambertMaterial({color:0xb07a3b}),dxp+ddx*dwp/2,1.025,R.d+ddz*dwp/2);lf.rotation.y=Math.atan2(-ddz,ddx);lf.userData.door=true;worldG.add(lf);
   // fixtures
-  var frame=new THREE.MeshLambertMaterial({color:0x8a97a2}),plate=new THREE.MeshLambertMaterial({color:0xaeb9c2,transparent:true,opacity:.75}),accentM=new THREE.MeshBasicMaterial({color:0x0b7285});
+  var frame=new THREE.MeshLambertMaterial({color:0xb7c0c7}),plate=new THREE.MeshLambertMaterial({color:0xaeb9c2,transparent:true,opacity:.75}),accentM=new THREE.MeshBasicMaterial({color:0x0b7285});
   S.fx.forEach(function(f){
     var g=new THREE.Group();g.position.set(f.x,0,f.z);g.rotation.y=rad(f.face);g.userData.fx=f.id;
     var add=function(m){m.userData.fx=f.id;g.add(m)};
     if(isShelf(f)){
-      for(var l=1;l<=f.levels;l++)add(box(f.len,.025,f.dep,plate,0,plateY(f,l)-.0125,0));
-      add(box(f.len,.025,f.dep,plate,0,f.h-.0125,0));
-      for(var i=0;i<=f.spaces;i++){var px=-f.len/2+f.len*i/f.spaces;[-1,1].forEach(function(sg){add(box(.03,f.h,.03,frame,px,f.h/2,sg*(f.dep/2-.015)))})}
+      var wire=shelfMat(f);
+      for(var l=1;l<=f.levels;l++){
+        var pl=new THREE.Mesh(new THREE.PlaneGeometry(f.len,f.dep),wire);
+        pl.rotation.x=-Math.PI/2;pl.position.y=plateY(f,l)-.004;add(pl);
+        // a chrome lip along the front edge, as the real ones have
+        add(box(f.len,.016,.016,frame,0,plateY(f,l),f.dep/2-.008))}
+      var top=new THREE.Mesh(new THREE.PlaneGeometry(f.len,f.dep),wire);
+      top.rotation.x=-Math.PI/2;top.position.y=f.h-.01;add(top);
+      for(var i=0;i<=f.spaces;i++){var px=-f.len/2+f.len*i/f.spaces;[-1,1].forEach(function(sg){
+        var post=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,f.h,8),frame);
+        post.position.set(px,f.h/2,sg*(f.dep/2-.018));add(post)})}
       if(f.type==='cabinet'){var pm=new THREE.MeshLambertMaterial({color:0xd7dde2,transparent:true,opacity:.55});add(box(f.len,f.h,.02,pm,0,f.h/2,-f.dep/2));add(box(.02,f.h,f.dep,pm,-f.len/2,f.h/2,0));add(box(.02,f.h,f.dep,pm,f.len/2,f.h/2,0));
         add(box(f.len,f.h,.01,new THREE.MeshLambertMaterial({color:0x9ec5d4,transparent:true,opacity:.14,depthWrite:false}),0,f.h/2,f.dep/2))}
     }else if(f.type==='floor'){
@@ -633,18 +965,107 @@ function build3d(){
   });
   applyWallMode();updateHL();
 }
+/* ============ how things look in 3D ============
+   Drawn from photographs of the real room: chrome wire shelving, clear
+   totes with blue lids, upright blue carry cases, black soft cases, and
+   manikins lying flat under sheets rather than standing up. The look comes
+   from the category and the type, so nothing had to change in the data. */
+var SKIN=[0xf2cdab,0xe6b58d,0xcf9468,0xa06a45,0x74492f];
+var GOWN=[0xbfdad3,0xcdd9ea,0xe6e2d6,0xd3e0ee];
+function hashOf(t){var h=0,x=String(t||'x');for(var i=0;i<x.length;i++)h=(h*31+x.charCodeAt(i))|0;return Math.abs(h)}
+function skinOf(it){return SKIN[hashOf(it.id||it.name)%SKIN.length]}
+function gownOf(it){return GOWN[hashOf((it.name||'')+'g')%GOWN.length]}
+function lam(col,o){var m=new THREE.MeshLambertMaterial({color:col});
+  if(o!=null&&o<1){m.transparent=true;m.opacity=o}return m}
+
 function itemMesh3d(it,si,c,ch,f){
-  var G=new THREE.Group(),W=Math.max(.05,si.w-.03),D=Math.max(.05,si.d-.03),hb=si.h||Math.max(.06,Math.min(ch*c.f,isShelf(f)?9:.45)),mn=Math.min(W,D);
-  function lm(col){return new THREE.MeshLambertMaterial({color:col,emissive:0x000000})}
-  function add(geo,col,x,y,z,edge){var m=new THREE.Mesh(geo,lm(col));m.position.set(x,y,z);m.userData.item=it.id;m.userData.fx=f.id;
-    if(edge)m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0x1b2630,transparent:true,opacity:.5})));G.add(m);return m}
-  var col=c.col;
-  if(it.cat==='container'){add(new THREE.BoxGeometry(W,hb*.86,D),col,0,hb*.43,0,true);add(new THREE.BoxGeometry(W+.02,hb*.14,D+.02),0x2a5f93,0,hb*.93,0,true)}
-  else if(it.cat==='manikin'){var L=W;add(new THREE.BoxGeometry(L*.42,hb*.5,D*.6),col,L*.04,hb*.25,0,true);add(new THREE.SphereGeometry(Math.max(.03,Math.min(hb*.3,D*.32)),14,10),col,-L*.38,hb*.3,0);add(new THREE.BoxGeometry(L*.32,hb*.34,D*.42),col,L*.33,hb*.17,0,true)}
-  else if(it.cat==='head'){var r=Math.max(.03,Math.min(hb*.38,mn*.45));add(new THREE.CylinderGeometry(r*.35,r*.45,hb*.25,10),col,0,hb*.125,0);add(new THREE.SphereGeometry(r,16,12),col,0,hb*.2+r,0)}
-  else if(it.cat==='ear'){var er=Math.max(.03,Math.min(hb*.36,W*.3));add(new THREE.TorusGeometry(er,er*.32,8,16),col,0,er+.02,0);add(new THREE.BoxGeometry(er*1.6,.02,er*1.2),0x8a8f96,0,.01,0)}
-  else if(it.cat==='part'){var cr=Math.max(.025,Math.min(hb*.3,D*.3)),cy=add(new THREE.CylinderGeometry(cr,cr*.8,W*.78,12),col,-W*.06,cr,0);cy.rotation.z=Math.PI/2;add(new THREE.SphereGeometry(cr*1.1,10,8),col,W*.36,cr,0)}
-  else add(new THREE.BoxGeometry(W,hb,D),col,0,hb/2,0,true);
+  var G=new THREE.Group(),
+      W=Math.max(.05,si.w-.03),D=Math.max(.05,si.d-.03),
+      hb=si.h||Math.max(.06,Math.min(ch*c.f,isShelf(f)?9:.45)),
+      mn=Math.min(W,D),long=Math.max(W,D),shortS=Math.min(W,D),
+      turn=D>W;                       // the slot is deeper than it is wide
+  function add(geo,mat,x,y,z,edge){
+    var m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);
+    m.userData.item=it.id;m.userData.fx=f.id;
+    if(edge)m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo),
+      new THREE.LineBasicMaterial({color:0x1b2630,transparent:true,opacity:.42})));
+    G.add(m);return m}
+  var ty=String(it.type||'').toLowerCase(),nm=String(it.name||'').toLowerCase();
+
+  if(it.cat==='container'){
+    /* Clear totes with a coloured lid are what most of this room is kept
+       in, so they are the default. The other kinds key off the type. */
+    var lidH=Math.max(.02,hb*.17);
+    if(ty.indexOf('cardboard')>=0||ty.indexOf('box')>=0&&ty.indexOf('shoebox')<0){
+      add(new THREE.BoxGeometry(W,hb,D),lam(0xc9a876),0,hb/2,0,true);
+      add(new THREE.BoxGeometry(W*.16,hb*.02,D),lam(0xd8c9ae),0,hb+.002,0);
+    }else if(ty.indexOf('bag')>=0||ty.indexOf('case')>=0){
+      add(new THREE.BoxGeometry(W,hb*.92,D),lam(0x2c3035),0,hb*.46,0,true);
+      add(new THREE.BoxGeometry(W*.5,hb*.07,D*.14),lam(0x4a5058),0,hb*.95,0);
+    }else if(ty.indexOf('crate')>=0||ty.indexOf('drawer')>=0||ty.indexOf('shoebox')>=0){
+      // Open-front bins: solid colour, lower back, nothing on top.
+      add(new THREE.BoxGeometry(W,hb*.75,D),lam(0x1f66b0),0,hb*.375,0,true);
+      add(new THREE.BoxGeometry(W*.92,hb*.12,D*.08),lam(0x17528f),0,hb*.78,D*.44);
+    }else{
+      add(new THREE.BoxGeometry(W,hb-lidH,D),lam(0xe8eef2,.42),0,(hb-lidH)/2,0,true);
+      add(new THREE.BoxGeometry(W+.012,lidH,D+.012),lam(0x2f6fb5),0,hb-lidH/2,0,true);
+      add(new THREE.BoxGeometry(W*.34,lidH*.5,D*.1),lam(0x255a95),0,hb+.004,0);
+    }
+  }
+  else if(it.cat==='manikin'){
+    /* Everything here is stored lying down, so that is how it is drawn:
+       head, torso, arms and legs along the length of the slot. */
+    var sk=skinOf(it),baby=/newborn|infant|toddler|baby/.test(ty+' '+nm),
+        L=long*.94,Wd=shortS*(baby?.5:.62),th=Math.min(hb*.9,Wd*.75),
+        g2=new THREE.Group();
+    var head=new THREE.Mesh(new THREE.SphereGeometry(th*.52,14,10),lam(sk));
+    head.position.set(-L*.40,th*.5,0);g2.add(head);
+    var torso=new THREE.Mesh(new THREE.BoxGeometry(L*.40,th*.85,Wd),lam(sk));
+    torso.position.set(-L*.10,th*.44,0);g2.add(torso);
+    [-1,1].forEach(function(sg){
+      var arm=new THREE.Mesh(new THREE.BoxGeometry(L*.34,th*.3,Wd*.2),lam(sk));
+      arm.position.set(-L*.10,th*.34,sg*Wd*.56);g2.add(arm);
+      var leg=new THREE.Mesh(new THREE.BoxGeometry(L*.42,th*.34,Wd*.34),lam(sk));
+      leg.position.set(L*.30,th*.3,sg*Wd*.22);g2.add(leg)});
+    // A sheet over the adults, a patterned gown on the small ones.
+    var cov=new THREE.Mesh(new THREE.BoxGeometry(L*.58,th*.22,Wd*1.04),
+      lam(baby?gownOf(it):0xf2f3f0));
+    cov.position.set(L*.04,th*.74,0);g2.add(cov);
+    g2.traverse(function(o){if(o.isMesh){o.userData.item=it.id;o.userData.fx=f.id}});
+    if(turn)g2.rotation.y=Math.PI/2;
+    G.add(g2);
+  }
+  else if(it.cat==='head'){
+    var sk2=skinOf(it),r=Math.max(.03,Math.min(hb*.42,mn*.44));
+    add(new THREE.CylinderGeometry(r*.44,r*.56,hb*.22,12),lam(sk2),0,hb*.11,0);
+    var hd=add(new THREE.SphereGeometry(r,16,12),lam(sk2),0,hb*.22+r*.84,0);
+    hd.scale.set(1,1.08,.92);
+    add(new THREE.BoxGeometry(r*.5,r*.42,r*.2),lam(sk2),r*.72,hb*.22+r*.8,0);
+  }
+  else if(it.cat==='part'){
+    /* Arms, legs and torso trainers: limbs lying along the slot. */
+    var sk3=skinOf(it),rr2=Math.max(.025,Math.min(hb*.42,shortS*.3)),
+        arm2=add(new THREE.CylinderGeometry(rr2,rr2*.82,long*.8,14),lam(sk3),0,rr2,0);
+    arm2.rotation.z=Math.PI/2;if(turn)arm2.rotation.y=Math.PI/2;
+    var hand=add(new THREE.SphereGeometry(rr2*1.12,12,9),lam(sk3),
+      turn?0:long*.42,rr2,turn?long*.42:0);
+    hand.scale.set(1,.8,1);
+  }
+  else if(it.cat==='ear'){
+    var er=Math.max(.03,Math.min(hb*.4,W*.3));
+    add(new THREE.BoxGeometry(W*.8,hb*.22,D*.7),lam(0x3a4049),0,hb*.11,0,true);
+    var e=add(new THREE.SphereGeometry(er,14,10),lam(skinOf(it)),0,hb*.22+er*.7,0);
+    e.scale.set(.5,1,.85);
+  }
+  else{
+    if(ty.indexOf('monitor')>=0||nm.indexOf('monitor')>=0){
+      add(new THREE.BoxGeometry(W*.9,hb*.72,D*.22),lam(0xe6eaed),0,hb*.36+hb*.1,0,true);
+      add(new THREE.BoxGeometry(W*.78,hb*.52,D*.04),lam(0x15202a),0,hb*.4+hb*.1,D*.13);
+      add(new THREE.BoxGeometry(W*.5,hb*.1,D*.5),lam(0xc3cace),0,hb*.05,0);
+    }else{
+      add(new THREE.BoxGeometry(W,hb*.9,D),lam(c.col),0,hb*.45,0,true);
+    }
+  }
   return G}
 function updateHL(){
   if(!R3)return;
@@ -808,7 +1229,8 @@ function renderShelf(){
 }
 var shDragEnd=0;
 function moveItem(id,l,s,r,c){var it=S.items.filter(function(i){return i.id===id})[0];if(!it)return;if(it.level===l&&it.space===s&&it.row===r&&it.col===c)return;
-  var old={fx:it.fx,level:it.level,space:it.space,row:it.row,col:it.col};it.level=l;it.space=s;it.row=r;it.col=c;fitItem(it);if(it.cat==='container'){it.stack=0;placeInStack(it);compact(old)}saveDoc('bpitems',it);if(DR&&DR.id===id){DR.level=it.level;DR.space=it.space;DR.row=it.row;DR.col=it.col}V.hl=id;toast('Moved to '+locText(it));dirty()}
+  var was=snapOf(it);
+  var old={fx:it.fx,level:it.level,space:it.space,row:it.row,col:it.col};it.level=l;it.space=s;it.row=r;it.col=c;fitItem(it);if(it.cat==='container'){it.stack=0;placeInStack(it);compact(old)}saveDoc('bpitems',it);if(DR&&DR.id===id){DR.level=it.level;DR.space=it.space;DR.row=it.row;DR.col=it.col}V.hl=id;offerUndo('Moved to '+locText(it),was);dirty()}
 $('shelf').addEventListener('click',function(e){
   if(Date.now()-shDragEnd<400)return;
   var ly=e.target.closest('[data-ly]');if(ly){layoutOp(fxById(V.shelfFx),+ly.dataset.l,ly.dataset.ly,+ly.dataset.s,+ly.dataset.r);return}
@@ -864,6 +1286,7 @@ function placeItem(id,fxId,s){
   var it=S.items.filter(function(i){return i.id===id})[0];if(!it)return false;
   var f=fxById(fxId);if(!f)return false;
   if(it.fx===fxId&&it.level===s.level&&it.space===s.space&&it.row===s.row&&it.col===s.col&&!boxOf(it))return false;
+  var was=snapOf(it);
   var old={fx:it.fx,level:it.level,space:it.space,row:it.row,col:it.col};
   it.fx=fxId;it.level=s.level;it.space=s.space;it.row=s.row;it.col=s.col;
   it.box='';                       // dragging it out of a container as well
@@ -872,7 +1295,7 @@ function placeItem(id,fxId,s){
   saveDoc('bpitems',it);
   if(DR&&DR.id===id){DR.fx=it.fx;DR.level=it.level;DR.space=it.space;DR.row=it.row;DR.col=it.col;DR.box=''}
   V.hl=id;V.scrollHit=true;V.shelfFx=fxId;
-  toast('Moved to '+locText(it));needBuild=true;dirty();return true}
+  offerUndo('Moved to '+locText(it),was);needBuild=true;dirty();return true}
 /* The item nearest a point on the plan, in screen pixels. */
 function pickItem2d(px,pz){
   var best=null,bd=16;
@@ -930,7 +1353,9 @@ function renderInv(){
   var el=$('p-inv'),h='';
   var tot=S.items.reduce(function(a,i){return a+(+i.qty||1)},0),ex=S.items.some(function(i){return i.example});
   if(SNAP)h+='<div class="banner"><span>Offline copy saved '+esc(new Date(SNAP.saved).toLocaleString())+'. Changes made in the shared version after that do not show here.</span></div>';
-  h+='<div class="row"><button id="addBox"'+(P.ro?' disabled':'')+'>+ Add container</button></div>';
+  h+='<div class="row"><button id="addBox"'+(P.ro?' disabled':'')+'>+ Add container</button>'
+    +'<button id="countBtn"'+(P.ro?' disabled':'')+'>Count mode</button>'
+    +'<button id="lblBtn">Print labels</button></div>';
   h+='<div class="row"><input id="q" type="search" placeholder="Search name, type, tag or location" value="'+esc(V.q)+'" aria-label="Search inventory">'+'</div>';
   h+='<div class="row"><select id="fCat" aria-label="Category"><option value="">All categories</option>'+Object.keys(CATS).map(function(k){return'<option value="'+k+'"'+(V.fCat===k?' selected':'')+'>'+esc(CATS[k].n)+'</option>'}).join('')+'</select>'
     +'<select id="fStat" aria-label="Status"><option value="">Any status</option>'+STATUS.map(function(s){return'<option'+(V.fStat===s?' selected':'')+'>'+s+'</option>'}).join('')+'</select></div>';
@@ -938,9 +1363,40 @@ function renderInv(){
   if(ex)h+='<div class="banner"><span>Example items are showing. Remove them before you enter your own.</span><button id="rmEx">Remove examples</button></div>';
   var L=filtered();
   if(!S.items.length){h+='<div class="empty"><b>No items yet</b>Add what is in Room 122, one at a time or from a CSV file. Each item gets a shelf, space, row and column so it can be found on the plan.<div class="row" style="justify-content:center;margin-top:12px"><button class="btn-p" id="addEmpty"'+(P.ro?' disabled':'')+'>+ Add item</button><button id="impEmpty"'+(P.ro?' disabled':'')+'>Import CSV</button><button id="exEmpty"'+(P.ro?' disabled':'')+'>Load examples</button></div></div>'}
-  else{h+='<div class="note">'+L.length+' of '+S.items.length+' records · '+tot+' total pieces</div>';
-    h+=L.map(function(i){var c=CATS[i.cat]||CATS.other,un=!fxById(homeOf(i).fx),k=isBox(i)?inside(i).length:0;
-      return'<div class="li'+(i.id===V.hl?' sel':'')+'" data-i="'+esc(i.id)+'" tabindex="0">'+icon(i.cat,20)+'<div style="min-width:0;flex:1"><div class="nm">'+esc(i.name)+((+i.qty>1)?' <span class="mute">×'+(+i.qty)+'</span>':'')+(i.status&&i.status!=='Available'?'<span class="pill warn">'+esc(i.status)+'</span>':'')+'</div><div class="mute" style="font-size:12px">'+esc(i.type||c.n)+(i.tag?' · '+esc(i.tag):'')+'</div>'+(isBox(i)?'<div class="mute" style="font-size:12px">'+(i.contents?esc(i.contents):'No description yet')+(k?' · '+k+' item'+(k===1?'':'s')+' inside':'')+'</div>':'')+'<div class="lc'+(un?' un':'')+'">'+esc(locText(i))+'</div></div></div>'}).join('')}
+  else{
+    var outN=S.items.filter(function(i){return i.out}).length;
+    h+='<div class="note">'+L.length+' of '+S.items.length+' records · '+tot+' total pieces'+
+      (outN?' · <b>'+outN+' out</b>':'')+'</div>';
+    /* Grouped by the unit it stands on, in the order the units are listed,
+       so reading the list is the same walk as crossing the room. Things
+       that are out, and things with no home, come first because those are
+       the two the eye is looking for. */
+    var row=function(i){
+      var c=CATS[i.cat]||CATS.other,un=!fxById(homeOf(i).fx),k=isBox(i)?inside(i).length:0;
+      return'<div class="li'+(i.id===V.hl?' sel':'')+'" data-i="'+esc(i.id)+'" tabindex="0">'+
+        thumb(i,38)+
+        '<div style="min-width:0;flex:1"><div class="nm">'+esc(i.name)+
+          ((+i.qty>1)?' <span class="mute">×'+(+i.qty)+'</span>':'')+
+          (i.out?'<span class="outpill">out</span>':'')+
+          (i.status&&i.status!=='Available'?'<span class="pill warn">'+esc(i.status)+'</span>':'')+
+        '</div><div class="mute" style="font-size:12px">'+esc(i.type||c.n)+
+          (i.tag?' · '+esc(i.tag):'')+'</div>'+
+        (isBox(i)?'<div class="mute" style="font-size:12px">'+(i.contents?esc(i.contents):'No description yet')+(k?' · '+k+' item'+(k===1?'':'s')+' inside':'')+'</div>':'')+
+        '<div class="lc'+(un?' un':'')+'">'+esc(i.out?outText(i):locText(i))+'</div></div></div>'};
+    var groups=[],seen={};
+    var loaned=L.filter(function(i){return i.out});
+    if(loaned.length)groups.push({t:'Out of the room',n:loaned.length,rows:loaned});
+    var rest=L.filter(function(i){return !i.out});
+    S.fx.forEach(function(f){
+      var mine=rest.filter(function(i){return homeOf(i).fx===f.id});
+      if(mine.length){groups.push({t:f.name,c:f.code,n:mine.length,rows:mine});
+        mine.forEach(function(i){seen[i.id]=1})}});
+    var loose=rest.filter(function(i){return !seen[i.id]});
+    if(loose.length)groups.push({t:'Not placed yet',n:loose.length,rows:loose});
+    h+=groups.map(function(g){
+      return'<div class="grp-h"><b>'+esc(g.t)+'</b>'+
+        (g.c?'<span class="mute mono" style="margin-left:0">'+esc(g.c)+'</span>':'')+
+        '<span>'+g.n+'</span></div>'+g.rows.map(row).join('')}).join('')}
   h+='<h4>Move data</h4><div class="row"><button id="impBtn"'+(P.ro?' disabled':'')+'>Import CSV</button><button id="expBtn">Export CSV</button><button id="bkBtn">Back up all</button><button id="rsBtn"'+(P.ro?' disabled':'')+'>Restore backup</button>'+(SNAP?'':'<button id="offBtn">Save offline copy</button>')+'</div>'+(SNAP?'':'<div class="note">The offline copy is a single file with your current inventory. Anyone can open it in a browser without signing in. It is read-only and does not update, so save a new one when the inventory changes.</div>')+'<div class="note">CSV columns: Name, Category, Type, Qty, Fixture, Shelf, Space, Row, Column, Tag, Status, Notes. Export first to get a template with your fixture names.</div>';
   var keep=document.activeElement&&document.activeElement.id==='q',pos=keep?document.activeElement.selectionStart:0;
   el.innerHTML=h;if(keep){var q=$('q');q.focus();q.setSelectionRange(pos,pos)}
@@ -948,20 +1404,41 @@ function renderInv(){
 $('p-inv').addEventListener('input',function(e){if(e.target.id==='q'){V.q=e.target.value;renderInv()}});
 $('p-inv').addEventListener('change',function(e){if(e.target.id==='fCat'){V.fCat=e.target.value;renderInv()}if(e.target.id==='fStat'){V.fStat=e.target.value;renderInv()}});
 $('p-inv').addEventListener('click',function(e){
-  var li=e.target.closest('.li');if(li){selectItem(li.dataset.i,true);return}
+  var li=e.target.closest('.li');
+  if(li){
+    if(e.target.tagName==='IMG'&&e.target.classList.contains('th')){
+      showPhoto(li.dataset.i);return}
+    selectItem(li.dataset.i,true);return}
   var sm=e.target.closest('[data-sum]');if(sm){V.fCat=V.fCat===sm.dataset.sum?'':sm.dataset.sum;renderInv();return}
   var id=e.target.id;
+  if(id==='countBtn'){startCount();return}
+  if(id==='lblBtn'){openLabels();return}
   if(id==='addBox')newItem({cat:'container',type:'Medium tote',size:'M'});else if(id==='addEmpty')newItem({});else if(id==='impBtn'||id==='impEmpty')$('csvIn').click();else if(id==='expBtn')exportCsv();else if(id==='bkBtn')backupJson();else if(id==='rsBtn')$('jsonIn').click();else if(id==='offBtn')saveOffline();else if(id==='exEmpty')loadExamples();else if(id==='rmEx')removeExamples()});
 $('p-inv').addEventListener('keydown',function(e){if(e.key==='Enter'){var li=e.target.closest&&e.target.closest('.li');if(li)selectItem(li.dataset.i,true)}});
 
 /* ============ item form ============ */
 var DR=null,delArm=0;
-function blankItem(l){return Object.assign({id:'',name:'',cat:'manikin',type:'',qty:1,fx:'',level:1,space:1,row:1,col:1,tag:'',status:'Available',notes:'',size:'M',stack:0,contents:'',box:''},l||{})}
+function blankItem(l){return Object.assign({id:'',name:'',cat:'manikin',type:'',qty:1,fx:'',level:1,space:1,row:1,col:1,tag:'',status:'Available',notes:'',size:'M',stack:0,contents:'',box:'',photo:'',out:null,hist:[]},l||{})}
 function newItem(l){DR=blankItem(l);var f=fxById(DR.fx);if(f)fitItem(DR);V.hl=null;setTab('item');renderAll();setTimeout(function(){var n=$('f_name');n&&n.focus()},60)}
 function renderItem(){
   var el=$('p-item');if(!DR){el.innerHTML='<div class="empty"><b>No item selected</b>Pick an item from the inventory, tap one on the plan, or add a new one.<div class="row" style="justify-content:center;margin-top:10px"><button class="btn-p" id="addNew"'+(P.ro?' disabled':'')+'>+ Add item</button></div></div>';return}
   var d=DR,f=fxById(d.fx),isNew=!d.id,ro=P.ro?' disabled':'',bo=boxOf(d),hf=fxById(homeOf(d).fx);
   var h='<h4 style="margin-top:2px">'+(isNew?'New item':'Item details')+'</h4>';
+  // Out of the room comes first: it is the one thing that changes the
+  // answer to "where is it".
+  if(!isNew&&d.out)
+    h+='<div class="outbar"><b>'+esc(outText(d))+'</b>'+
+      (d.out.why?'<span class="mute">for '+esc(d.out.why)+'</span>':'')+
+      '<span style="flex:1"></span>'+
+      '<button class="btn-p" id="backIt"'+ro+'>Put back</button></div>';
+  if(!isNew)
+    h+='<div class="photorow">'+thumb(d,84)+
+      '<div style="flex:1;min-width:0"><div class="note" style="margin:0 0 6px">'+
+        (d.photo?'Tap the picture to see it full size.':'A photograph settles which one it is faster than any description.')+
+      '</div><div class="row" style="margin:0">'+
+        '<button id="photoBtn"'+ro+'>'+(d.photo?'Replace photo':'Add a photo')+'</button>'+
+        (d.photo?'<button id="photoDel" class="btn-d"'+ro+'>Remove</button>':'')+
+      '</div></div></div>';
   h+='<div class="row"><label class="fld">Name<input id="f_name" data-k="name" type="text" value="'+esc(d.name)+'" placeholder="e.g. Infant manikin #2"'+ro+'></label></div>';
   h+='<div class="row"><label class="fld">Category<select data-k="cat"'+ro+'>'+Object.keys(CATS).map(function(k){return'<option value="'+k+'"'+(d.cat===k?' selected':'')+'>'+esc(CATS[k].n)+'</option>'}).join('')+'</select></label>'
     +'<label class="fld">Type or size<input data-k="type" type="text" list="typeList" value="'+esc(d.type)+'" placeholder="Pick or type your own"'+ro+'></label></div><datalist id="typeList">'+CATS[d.cat].types.map(function(t){return'<option value="'+esc(t)+'">'}).join('')+'</datalist>';
@@ -991,6 +1468,14 @@ function renderItem(){
   else h+='<div class="note">Not placed yet. Choose a fixture to give this item a shelf, space, row and column.</div>'}
   h+='<div class="row"><label class="fld">Notes<textarea data-k="notes"'+ro+'>'+esc(d.notes)+'</textarea></label></div>';
   h+='<div class="row"><button class="btn-p" id="saveIt"'+ro+'>'+(isNew?'Add to inventory':'Save changes')+'</button>'+(isNew?'':'<button id="dupIt"'+ro+'>Duplicate</button><button id="delIt" class="btn-d"'+ro+'>Delete</button>')+'</div>';
+  if(!isNew&&!d.out)
+    h+='<div class="row"><button id="outIt"'+ro+' style="flex:1">Take it out of the room</button></div>';
+  if(!isNew&&(d.hist||[]).length)
+    h+='<h4>Comings and goings</h4><div class="hist">'+
+      d.hist.slice().reverse().slice(0,8).map(function(e){
+        return (e.a==='out'?'\u2192 out with ':'\u2190 back from ')+esc(e.by||'?')+
+          ' \u00b7 '+fmtWhen(e.at)+(e.why?' \u00b7 '+esc(e.why):'')}).join('<br>')+
+      '</div>';
   if(!isNew&&hf)h+='<h4>Show where it is</h4><div class="row"><button data-show="map">On 2D plan</button><button data-show="3d">In 3D</button><button data-show="walk">Walk there</button><button data-show="shelf">On the shelf</button></div>';
   el.innerHTML=h;
 }
@@ -1013,6 +1498,11 @@ $('p-item').addEventListener('click',function(e){
   if(id==='addInBtn'){var sv=$('addIn').value;if(sv&&DR&&DR.id)putInBox(sv,DR.id);return}
   if(id==='newIn'){if(DR&&DR.id)newItem({box:DR.id});return}
   var ib=t.closest&&t.closest('.inbox');if(ib){selectItem(ib.dataset.i,true);return}
+  if(id==='outIt'){takeOut(DR.id);return}
+  if(id==='backIt'){putBack(DR.id);return}
+  if(id==='photoBtn'){PHOTO_FOR=DR.id;$('photoIn').click();return}
+  if(id==='photoDel'){setPhoto(DR.id,'');return}
+  if(t.classList&&t.classList.contains('th')&&DR&&DR.photo){showPhoto(DR.id);return}
   if(id==='saveIt')saveItem();
   else if(id==='dupIt'){var c=Object.assign({},DR,{id:'',name:DR.name+' (copy)',tag:''});DR=c;V.hl=null;renderAll();toast('Duplicate ready. Change its slot or tag, then add it.')}
   else if(id==='delIt'){if(!delArm||Date.now()-delArm>3000){delArm=Date.now();t.textContent='Tap again to delete';return}
@@ -1105,6 +1595,12 @@ function parseCsv(t){var rows=[],r=[],f='',q=false;for(var i=0;i<t.length;i++){v
   else if(c==='"')q=true;else if(c===','){r.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;r.push(f);f='';if(r.some(function(x){return x.trim()}))rows.push(r);r=[]}else f+=c}
   r.push(f);if(r.some(function(x){return x.trim()}))rows.push(r);return rows}
 $('jsonIn').addEventListener('change',function(e){var file=e.target.files[0];if(!file)return;var fr=new FileReader();fr.onload=function(){restoreJson(String(fr.result));e.target.value=''};fr.readAsText(file)});
+var PHOTO_FOR=null;
+$('photoIn').addEventListener('change',function(e){
+  var file=e.target.files[0];e.target.value='';
+  if(!file||!PHOTO_FOR)return;
+  toast('Shrinking the photo\u2026');
+  shrinkImage(file,function(url){setPhoto(PHOTO_FOR,url);PHOTO_FOR=null})});
 $('csvIn').addEventListener('change',function(e){var file=e.target.files[0];if(!file)return;var fr=new FileReader();fr.onload=function(){importCsv(String(fr.result));e.target.value=''};fr.readAsText(file)});
 function importCsv(txt){
   var rows=parseCsv(txt.replace(/^﻿/,''));if(rows.length<2){toast('That file has no rows to import.');return}
