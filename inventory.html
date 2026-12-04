@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sim Lab - Inventory</title>
-<meta name="build" content="2026-12-03-room122">
+<meta name="build" content="2026-12-04-print">
 <style>
   :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
           --fg:#fff; --muted:#8fb3cc; --warm:#e0b36a; --low:#ff9e9e;
@@ -120,6 +120,52 @@
       cursor:pointer; border:1px solid var(--line); background:transparent;
       color:var(--muted); font-weight:600; font-size:13px; font-family:inherit; }
   .locbody .btn:hover { color:var(--fg); border-color:var(--muted); }
+  .pbtn { font-size:13px; font-weight:600; padding:5px 12px; border-radius:16px;
+    border:1px solid var(--line); background:none; color:var(--muted);
+    cursor:pointer; }
+  .pbtn:hover { color:var(--fg); border-color:var(--muted); }
+  .psep { flex:1 1 20px; }
+  #paper { display:none; }
+
+  /* ---- paper ------------------------------------------------------
+     The printed sheet is built as its own document rather than by
+     restyling the page, so nothing has to be wrestled out of the way:
+     no buttons, no folded-away locations, no highlighted search terms. */
+  @media print {
+    @page { margin: 14mm 12mm; }
+    body > *:not(#paper) { display:none !important; }
+    /* The page's own dark theme must not follow the sheet onto paper, and
+       a printer that has been told to print backgrounds must not lay down
+       a navy rectangle behind the whole thing. */
+    /* color-scheme:dark darkens the page canvas itself, underneath any
+       background we set, so it has to be turned off for paper. */
+    :root { color-scheme: light !important; }
+    html, body { background:#fff !important; }
+    body { color:#000; font:11pt/1.35 Georgia,"Times New Roman",serif; }
+    #paper, #paper * { background:transparent !important; color:#000; }
+    #paper { display:block; }
+    #paper h1 { font-size:17pt; margin:0 0 4pt; letter-spacing:.01em; }
+    #paper .pmeta { font-size:9pt; color:#333 !important; margin:0 0 2pt; }
+    #paper .psign { margin-top:11pt; font-size:10pt; }
+    #paper .pgrp { margin-top:15pt; }
+    #paper .pgrp h2 { font-size:12pt; margin:0 0 3pt; padding-bottom:2pt;
+      border-bottom:1.2pt solid #000; break-after:avoid; page-break-after:avoid; }
+    #paper .pgrp h2 span { font-weight:400; font-size:9.5pt; color:#444 !important; }
+    #paper table { width:100%; border-collapse:collapse; }
+    #paper thead { display:table-header-group; }
+    #paper th { font-size:8.5pt; text-transform:uppercase; letter-spacing:.05em;
+      text-align:left; padding:3pt 4pt; border-bottom:.7pt solid #000; color:#000 !important; }
+    #paper td { padding:4pt; border-bottom:.4pt solid #bbb; vertical-align:top; }
+    #paper tr { break-inside:avoid; page-break-inside:avoid; }
+    #paper .n { text-align:right; width:12%; white-space:nowrap; }
+    #paper .sm { font-size:8.5pt; color:#444 !important; }
+    #paper .also { font-size:8.5pt; color:#444 !important; font-style:italic; }
+    #paper .low { font-size:7.5pt; font-weight:700; letter-spacing:.06em;
+      border:.8pt solid #000; border-radius:2pt; padding:0 3pt; margin-left:4pt; }
+    #paper .bx { display:inline-block; width:48pt; height:14pt;
+      border:.6pt solid #777; border-radius:2pt; }
+    #paper .pend { margin-top:12pt; font-size:9pt; color:#444 !important; }
+  }
   @media (max-width:760px) {
     .lochead { display:none; }
     .locedit { grid-template-columns:1fr 1fr; }
@@ -191,6 +237,9 @@
     <button class="chip" data-f="grpRoom">Group by room</button>
     <button class="chip" data-f="grpSpot">Group by shelf</button>
     <span id="addWrap"></span>
+    <span class="psep"></span>
+    <button class="pbtn" id="prList" title="Print what is on screen">Print list</button>
+    <button class="pbtn" id="prCount" title="Print it with a blank column to write counts in">Count sheet</button>
   </div>
   <p id="count"></p>
 </div>
@@ -198,6 +247,7 @@
 <div id="bproom"></div>
 <main id="list"></main>
 <p id="foot"></p>
+<div id="paper"></div>
 
 <script type="module">
 import { initializeApp }
@@ -469,29 +519,7 @@ function draw() {
     return;
   }
 
-  // Gather into groups, then put the groups in a sensible order: real rooms
-  // first by number, then anything with no room at all.
-  const bag = new Map();
-  for (const it of hits) {
-    // The index comes from this loop. locsOf builds a fresh array for an
-    // older single-place item, so looking the location back up by identity
-    // would miss and hand every row the same wrong line number.
-    locsOf(it).forEach((loc, li) => {
-      const sp = spotOf(loc.spotId);
-      const key = group === "spot"
-        ? (sp ? "s:" + sp.id : "s:none:" + (loc.room||""))
-        : "r:" + (loc.room || "");
-      if (!bag.has(key)) bag.set(key, []);
-      bag.get(key).push({ it, loc, li });
-    });
-  }
-  const keys = [...bag.keys()].sort((a,b) => {
-    const an = label(a).head, bn = label(b).head;
-    const ab = a.endsWith(":") || a === "r:" || a.startsWith("s:none:");
-    const bb = b.endsWith(":") || b === "r:" || b.startsWith("s:none:");
-    if (ab !== bb) return ab ? 1 : -1;
-    return an.localeCompare(bn, undefined, { numeric:true });
-  });
+  const { bag, keys } = grouped(hits);
 
   $("list").innerHTML = newRow + keys.map(k => {
     const L = label(k), rows = bag.get(k);
@@ -513,6 +541,34 @@ function draw() {
   }).join("");
 
   wireRows();
+}
+
+/* Gather into groups, then put the groups in a sensible order: real rooms
+   first by number, then anything with no room at all. Shared by the screen
+   and the printed sheet, so the two can never drift apart. */
+function grouped(hits) {
+  const bag = new Map();
+  for (const it of hits) {
+    // The index comes from this loop. locsOf builds a fresh array for an
+    // older single-place item, so looking the location back up by identity
+    // would miss and hand every row the same wrong line number.
+    locsOf(it).forEach((loc, li) => {
+      const sp = spotOf(loc.spotId);
+      const key = group === "spot"
+        ? (sp ? "s:" + sp.id : "s:none:" + (loc.room||""))
+        : "r:" + (loc.room || "");
+      if (!bag.has(key)) bag.set(key, []);
+      bag.get(key).push({ it, loc, li });
+    });
+  }
+  const keys = [...bag.keys()].sort((a,b) => {
+    const an = label(a).head, bn = label(b).head;
+    const ab = a.endsWith(":") || a === "r:" || a.startsWith("s:none:");
+    const bb = b.endsWith(":") || b === "r:" || b.startsWith("s:none:");
+    if (ab !== bb) return ab ? 1 : -1;
+    return an.localeCompare(bn, undefined, { numeric:true });
+  });
+  return { bag, keys };
 }
 
 function label(key) {
@@ -601,6 +657,83 @@ function tableFor(rows) {
       "</tr>";
     }).join("") + "</table>";
 }
+
+/* ---- on paper ------------------------------------------------------
+   Two sheets off the same list. "Print list" is what is on screen, so a
+   search and a grouping carry onto the page and you print the shelf you
+   care about rather than the whole lab. "Count sheet" is the same list
+   with a box to write the real number in, for walking the room with a
+   clipboard: what we think is there, next to room to record what is.
+   Every place an item is kept gets its own line either way -- on screen
+   the other places fold away behind a chip, which is no use on paper. */
+function printWords() {
+  const bits = [];
+  if (query.trim()) bits.push('matching \u201c' + query.trim() + '\u201d');
+  if (filters.has("low")) bits.push("running low");
+  if (filters.has("unplaced")) bits.push("not on a shelf");
+  if (filters.has("noroom")) bits.push("no room set");
+  bits.push(group === "spot" ? "grouped by shelf" : "grouped by room");
+  return bits.join(" \u00b7 ");
+}
+function buildPaper(mode) {
+  const counting = mode === "count";
+  const all = inventory.concat(bpRows());
+  const hits = all.filter(matches)
+    .sort((a,b) => (a.name||"").localeCompare(b.name||""));
+  const units = hits.reduce((n,it) => n + totalOf(it), 0);
+  const low = hits.filter(itemLow).length;
+  const when = new Date().toLocaleString([], { dateStyle:"long", timeStyle:"short" });
+
+  let h = "<h1>" + (counting ? "Inventory count sheet" : "Simulation lab inventory") +
+    "</h1>" +
+    "<p class='pmeta'>" + esc(printWords()) + "</p>" +
+    "<p class='pmeta'>" + hits.length + (hits.length === 1 ? " item" : " items") +
+      " \u00b7 " + units + " on hand" +
+      (low ? " \u00b7 " + low + " running low" : "") +
+      " \u00b7 printed " + esc(when) + "</p>" +
+    (counting ? "<p class='psign'>Counted by ___________________________" +
+      "&nbsp;&nbsp;&nbsp; Date _______________</p>" : "");
+
+  if (!hits.length) {
+    $("paper").innerHTML = h + "<p class='pend'>Nothing matches that.</p>";
+    return;
+  }
+  const { bag, keys } = grouped(hits);
+  h += keys.map(k => {
+    const L = label(k), rows = bag.get(k);
+    return "<section class='pgrp'><h2>" + esc(L.head) +
+      (L.sub ? " <span>" + esc(L.sub) + "</span>" : "") + "</h2>" +
+      "<table><thead><tr><th>Item</th><th>Where exactly</th>" +
+      "<th class='n'>" + (counting ? "On record" : "On hand") + "</th>" +
+      (counting ? "<th class='n'>Counted</th>" : "") +
+      "</tr></thead><tbody>" +
+      rows.map(e => {
+        const it = e.it, loc = e.loc, sp = spotOf(loc.spotId);
+        const many = locsOf(it).length > 1;
+        // Grouping by shelf already names the shelf in the heading above.
+        const place = [(group !== "spot" && sp) ? sp.name : "", loc.where,
+                       (!sp && loc.room && !it.bp) ? "not on a shelf" : ""]
+                      .filter(Boolean).join(" \u00b7 ");
+        return "<tr><td>" + esc(it.name || "(unnamed)") +
+          (itemLow(it) ? "<span class='low'>LOW</span>" : "") +
+          (many ? "<div class='also'>also kept elsewhere \u2014 " +
+            totalOf(it) + " in all</div>" : "") +
+          (it.par ? "<div class='sm'>reorder at " + it.par + "</div>" : "") +
+          (it.notes ? "<div class='sm'>" + esc(it.notes) + "</div>" : "") +
+          "</td><td>" + esc(place) + "</td>" +
+          "<td class='n'>" + (+loc.qty || 0) + "</td>" +
+          (counting ? "<td class='n'><span class='bx'></span></td>" : "") +
+          "</tr>";
+      }).join("") + "</tbody></table></section>";
+  }).join("");
+  h += "<p class='pend'>" + (counting
+    ? "Hand corrections back to whoever keeps the inventory, or enter them " +
+      "on the inventory page while you are still at the shelf."
+    : "Counts change as people take things out. Reprint rather than reuse " +
+      "an old sheet.") + "</p>";
+  $("paper").innerHTML = h;
+}
+function printable(mode) { buildPaper(mode); window.print(); }
 
 /* ---- adding, changing, moving, removing ----------------------------
    All of it on this page, because walking to Settings to correct a count
@@ -857,6 +990,16 @@ document.querySelectorAll(".chip").forEach(c => c.onclick = () => {
   else filters.add(f);
   draw();
 });
+
+$("prList").onclick  = () => printable("list");
+$("prCount").onclick = () => printable("count");
+/* Ctrl-P, or File > Print, never touches those buttons. Build the sheet on
+   the way into the print dialog so the browser's own print gives the same
+   page, and throw it away afterwards so the next one is never stale. */
+window.addEventListener("beforeprint", () => {
+  if (!$("paper").innerHTML) buildPaper("list");
+});
+window.addEventListener("afterprint", () => { $("paper").innerHTML = ""; });
 
 /* Arriving from somewhere else with a search already in mind:
    inventory.html#q=ear */
