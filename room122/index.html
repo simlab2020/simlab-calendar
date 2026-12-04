@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Body Parts</title>
-<meta name="build" content="2026-12-04-workflow">
+<meta name="build" content="2026-12-04-finishes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -10,18 +10,18 @@
 :root{
   --bg:#eceff1;--panel:#ffffff;--ink:#14212b;--mute:#5b6a75;--line:#d8dfe3;--soft:#f3f6f7;
   --accent:#2d6cb5;--accent-ink:#ffffff;--hit:#e0b36a;--bad:#c0392b;--ok:#1c8a4f;
-  --floor:#fbfcfc;--grid:#e6ebee;--wall:#2b3a46;--neighbor:#dde3e7;--fx:#cfd8de;--fx-line:#7f8f9b;
+  --floor:#fbfcfc;--floor3d:#ffffff;--grid:#e6ebee;--wall:#2b3a46;--neighbor:#dde3e7;--fx:#cfd8de;--fx-line:#7f8f9b;
   --font:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
   box-sizing:border-box;
 }
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0c1317;--panel:#141e25;--ink:#e6edf1;--mute:#93a4af;--line:#25343d;--soft:#1a262e;
   --accent:#5aa0e6;--accent-ink:#06222a;--hit:#e0b36a;--bad:#ff7b6b;--ok:#4cd68a;
-  --floor:#18232a;--grid:#1f2d35;--wall:#8da1ae;--neighbor:#202d35;--fx:#34454f;--fx-line:#6f8593;color-scheme:dark}}
+  --floor:#18232a;--floor3d:#93a0aa;--grid:#1f2d35;--wall:#8da1ae;--neighbor:#202d35;--fx:#34454f;--fx-line:#6f8593;color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0c1317;--panel:#141e25;--ink:#e6edf1;--mute:#93a4af;--line:#25343d;--soft:#1a262e;
   --accent:#5aa0e6;--accent-ink:#06222a;--hit:#e0b36a;--bad:#ff7b6b;--ok:#4cd68a;
-  --floor:#18232a;--grid:#1f2d35;--wall:#8da1ae;--neighbor:#202d35;--fx:#34454f;--fx-line:#6f8593;color-scheme:dark}
+  --floor:#18232a;--floor3d:#93a0aa;--grid:#1f2d35;--wall:#8da1ae;--neighbor:#202d35;--fx:#34454f;--fx-line:#6f8593;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:14px/1.4 var(--font);display:flex;flex-direction:column;overflow:hidden}
@@ -875,27 +875,71 @@ function doorHit(x,z){var R=S.room,dx=clamp(R.doorX,.2,R.w-.4),dw=clamp(R.doorW,
 function zoom2(k,cx,cy){var w=c2.clientWidth,h=c2.clientHeight;cx=cx==null?w/2:cx;cy=cy==null?h/2:cy;var ns=clamp(m2.s*k,6,160);k=ns/m2.s;m2.ox=cx-(cx-m2.ox)*k;m2.oz=cy-(cy-m2.oz)*k;m2.s=ns;m2.user=true}
 
 /* ============ 3D ============ */
-var R3=null,scene,camO,camW,cam,worldG,hlG,orb={th:.55,ph:.95,r:15,t:null},walk={x:0,z:0,yaw:0,pitch:0,init:false},keys={},wallMats=[],floorMat,anim=0,hlMesh={},builtSig='',needBuild=true;
+var R3=null,scene,camO,camW,cam,worldG,hlG,ceilG=null,fadeMats=[],TEX={},orb={th:.55,ph:.95,r:15,t:null},walk={x:0,z:0,yaw:0,pitch:0,init:false},keys={},wallMats=[],floorMat,anim=0,hlMesh={},builtSig='',needBuild=true;
 function init3d(){
   if(R3)return true;if(!window.THREE)return false;
   R3=new THREE.WebGLRenderer({canvas:$('c3'),antialias:true});
   scene=new THREE.Scene();
   camO=new THREE.PerspectiveCamera(45,1,.1,100);camW=new THREE.PerspectiveCamera(70,1,.05,60);camW.rotation.order='YXZ';cam=camO;
-  scene.add(new THREE.HemisphereLight(0xffffff,0x8899aa,.85));
-  var dl=new THREE.DirectionalLight(0xffffff,.55);dl.position.set(5,12,4);scene.add(dl);
+  // Ambient fill only. The room's own light comes from the ceiling
+  // troffers built in build3d, so moving a wall moves the lighting with it.
+  scene.add(new THREE.HemisphereLight(0xf7faff,0x97a2ab,.52));
+  var dl=new THREE.DirectionalLight(0xfff8ec,.26);dl.position.set(5,12,4);scene.add(dl);
   worldG=new THREE.Group();scene.add(worldG);hlG=new THREE.Group();scene.add(hlG);
   var bm=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,3.4,12),new THREE.MeshBasicMaterial({color:0xf5b700,transparent:true,opacity:.45,depthWrite:false}));bm.position.y=1.7;hlG.add(bm);
   var rg=new THREE.Mesh(new THREE.RingGeometry(.14,.2,32),new THREE.MeshBasicMaterial({color:0xf5b700,side:THREE.DoubleSide,transparent:true,opacity:.9,depthWrite:false}));rg.rotation.x=-Math.PI/2;rg.position.y=.02;rg.name='ring';hlG.add(rg);hlG.visible=false;
   orb.t=new THREE.Vector3(S.room.w/2,.6,S.room.d/2);
   bind3d();applyTheme3d();return true}
-function applyTheme3d(){if(!R3)return;R3.setClearColor(new THREE.Color(cssv('--bg')||'#eceff1'),1);if(floorMat)floorMat.color.set(cssv('--floor'));wallMats.forEach(function(m){m.color.set(cssv('--wall'))})}
-function applyWallMode(){wallMats.forEach(function(m){var wk=V.mode==='walk';m.opacity=wk?1:.22;m.transparent=!wk;m.depthWrite=wk;m.needsUpdate=true})}
+function applyTheme3d(){if(!R3)return;R3.setClearColor(new THREE.Color(cssv('--bg')||'#eceff1'),1);
+  if(floorMat)floorMat.color.set(cssv('--floor3d')||'#ffffff');applyWallMode()}
+/* Walls do two jobs. Looking down from outside they are ghosts, so you can see
+   in; inside the walk-through they are the painted walls of a real room, and
+   the ceiling comes with them. */
+function applyWallMode(){if(!R3)return;var wk=V.mode==='walk';
+  wallMats.forEach(function(m){m.color.set(wk?'#e9e5db':(cssv('--wall')||'#2b3a46'))});
+  fadeMats.forEach(function(m){m.opacity=wk?1:.22;m.transparent=!wk;m.depthWrite=wk;m.needsUpdate=true});
+  if(ceilG)ceilG.visible=wk}
 function label3(text,sc){var cv=document.createElement('canvas');cv.width=256;cv.height=64;var g=cv.getContext('2d');g.fillStyle='rgba(20,33,43,.85)';g.fillRect(0,8,256,48);g.fillStyle='#fff';g.font='600 30px Inter,system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(text,128,33);
   var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));sp.scale.set(1.0*(sc||1),.25*(sc||1),1);sp.renderOrder=5;return sp}
 function box(w,h,d,mat,x,y,z){var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);return m}
 /* Chrome wire shelving, drawn as a see-through grid rather than a solid
    grey slab. One canvas, reused by every shelf; each fixture gets its own
    material so the grid can repeat at the right size for its dimensions. */
+/* ---- Room finishes ---------------------------------------------------
+   Vinyl tile, acoustic ceiling tile and a soft shadow, each drawn once into
+   a small canvas and then repeated across the surface. Nothing to download,
+   and the floor seams land on real 12-inch tile lines because ShapeGeometry
+   gives the floor world-space UVs - one texture repeat per foot. */
+function vctTex(){
+  if(TEX.vct)return TEX.vct;
+  var N=128,c=document.createElement('canvas');c.width=c.height=N;var g=c.getContext('2d');
+  g.fillStyle='#eae8e1';g.fillRect(0,0,N,N);
+  for(var i=0;i<1500;i++){
+    var t=Math.random();
+    g.fillStyle=t<.42?'rgba(176,172,161,.5)':t<.8?'rgba(255,255,255,.7)':'rgba(137,135,127,.38)';
+    g.beginPath();g.arc(Math.random()*N,Math.random()*N,Math.random()*1.5+.3,0,6.284);g.fill()}
+  g.strokeStyle='rgba(146,146,138,.5)';g.lineWidth=1.4;
+  g.beginPath();g.moveTo(.6,0);g.lineTo(.6,N);g.moveTo(0,.6);g.lineTo(N,.6);g.stroke();
+  var tx=new THREE.CanvasTexture(c);tx.wrapS=tx.wrapT=THREE.RepeatWrapping;
+  tx.repeat.set(1/.3048,1/.3048);
+  try{tx.anisotropy=Math.min(8,R3.capabilities.getMaxAnisotropy())}catch(e){}
+  TEX.vct=tx;return tx}
+function ceilTex(){
+  if(TEX.ceil)return TEX.ceil;
+  var W=64,H=128,c=document.createElement('canvas');c.width=W;c.height=H;var g=c.getContext('2d');
+  g.fillStyle='#f4f3ef';g.fillRect(0,0,W,H);
+  for(var i=0;i<1100;i++){g.fillStyle='rgba(190,188,181,.45)';g.fillRect(Math.random()*W,Math.random()*H,1,1)}
+  g.strokeStyle='#cdd2d5';g.lineWidth=3;
+  g.beginPath();g.moveTo(1.5,0);g.lineTo(1.5,H);g.moveTo(0,1.5);g.lineTo(W,1.5);g.stroke();
+  var tx=new THREE.CanvasTexture(c);tx.wrapS=tx.wrapT=THREE.RepeatWrapping;TEX.ceil=tx;return tx}
+function blobTex(){
+  if(TEX.blob)return TEX.blob;
+  var N=64,c=document.createElement('canvas');c.width=c.height=N;var g=c.getContext('2d');
+  var gr=g.createRadialGradient(N/2,N/2,0,N/2,N/2,N/2);
+  gr.addColorStop(0,'rgba(44,56,64,.40)');gr.addColorStop(.5,'rgba(44,56,64,.20)');
+  gr.addColorStop(1,'rgba(44,56,64,0)');
+  g.fillStyle=gr;g.fillRect(0,0,N,N);
+  TEX.blob=new THREE.CanvasTexture(c);return TEX.blob}
 var WIRE=null;
 function wireTex(){
   if(WIRE)return WIRE;
@@ -916,19 +960,62 @@ function shelfMat(f){
 function build3d(){
   if(!R3)return;needBuild=false;
   while(worldG.children.length){var c=worldG.children[0];worldG.remove(c);c.traverse(function(o){if(o.geometry)o.geometry.dispose();if(o.material&&o.material.map)o.material.map.dispose();if(o.material)o.material.dispose()})}
-  hlMesh={};wallMats=[];
+  hlMesh={};wallMats=[];fadeMats=[];ceilG=null;
   var R=S.room,P=poly();
   // floor
   var sh=new THREE.Shape();P.forEach(function(p,i){i?sh.lineTo(p[0],-p[1]):sh.moveTo(p[0],-p[1])});
-  floorMat=new THREE.MeshLambertMaterial({color:cssv('--floor')||'#fbfcfc'});var fl=new THREE.Mesh(new THREE.ShapeGeometry(sh),floorMat);fl.rotation.x=-Math.PI/2;worldG.add(fl);
-  var gr=new THREE.GridHelper(Math.max(R.w,R.d)*2,Math.round(Math.max(R.w,R.d)*2/.6096),0xaebac3,0xd3dbe0);gr.position.set(R.w/2,.003,R.d/2);gr.material.opacity=.35;gr.material.transparent=true;worldG.add(gr);
+  /* The floor and ceiling are unlit on purpose. Lambert in this version of
+     three shades per vertex, and these are two-triangle surfaces, so a lamp
+     18cm under the ceiling would only be sampled at the far corners and the
+     whole ceiling would come out black. Flat and evenly bright is both
+     cheaper and closer to how a room under troffers actually reads; the
+     shading that matters happens on the shelving and the items. */
+  floorMat=new THREE.MeshBasicMaterial({color:cssv('--floor3d')||'#ffffff',map:vctTex()});
+  var fl=new THREE.Mesh(new THREE.ShapeGeometry(sh),floorMat);fl.rotation.x=-Math.PI/2;worldG.add(fl);
   // neighbours
   var nb=new THREE.Mesh(new THREE.PlaneGeometry(R.w-R.wu,R.du),new THREE.MeshLambertMaterial({color:0x9aa8b3}));nb.rotation.x=-Math.PI/2;nb.position.set((R.wu+R.w)/2,.004,R.du/2);worldG.add(nb);
   var nl=label3('Rooms 123 / 124',1.2);nl.position.set((R.wu+R.w)/2,.9,R.du/2);worldG.add(nl);
   // walls
-  var wm=new THREE.MeshLambertMaterial({color:cssv('--wall')||'#2b3a46',transparent:true,opacity:.22,side:THREE.DoubleSide});wallMats.push(wm);
+  var wm=new THREE.MeshLambertMaterial({color:cssv('--wall')||'#2b3a46',transparent:true,opacity:.22,side:THREE.DoubleSide});wallMats.push(wm);fadeMats.push(wm);
+  var trimM=new THREE.MeshLambertMaterial({color:0x4e5a63,transparent:true,opacity:.22,side:THREE.DoubleSide});fadeMats.push(trimM);
   wallSegs().forEach(function(e){var dx=e[2]-e[0],dz=e[3]-e[1],L=Math.hypot(dx,dz);if(L<.01)return;var nx=dz/L,nz=-dx/L,t=.14;
-    var m=box(L,2.7,t,wm,(e[0]+e[2])/2+nx*t/2,1.35,(e[1]+e[3])/2+nz*t/2);m.rotation.y=Math.atan2(-dz,dx);worldG.add(m)});
+    var yaw=Math.atan2(-dz,dx),mx=(e[0]+e[2])/2+nx*t/2,mz=(e[1]+e[3])/2+nz*t/2;
+    // Segmented, so the ceiling lamps have somewhere to land: this version of
+    // three shades Lambert per vertex, and a wall of two triangles would take
+    // its light only at the corners.
+    var m=new THREE.Mesh(new THREE.BoxGeometry(L,2.7,t,Math.max(2,Math.round(L*2)),6,1),wm);
+    m.position.set(mx,1.35,mz);m.rotation.y=yaw;worldG.add(m);
+    // 4-inch vinyl base, the dark strip where wall meets floor
+    var bt=box(L,.102,t+.014,trimM,mx,.051,mz);bt.rotation.y=yaw;worldG.add(bt)});
+  /* Suspended ceiling and the lights in it. Hidden unless you are walking
+     the room, because from outside it would be a lid over everything. The
+     troffers are laid out on the room's real dimensions, so they stay put
+     when the room is resized. */
+  var CH=2.62;
+  ceilG=new THREE.Group();ceilG.visible=(V.mode==='walk');worldG.add(ceilG);
+  var ct=ceilTex();ct.repeat.set(Math.max(1,R.w/.6096),Math.max(1,R.d/1.2192));
+  var cmat=new THREE.MeshBasicMaterial({map:ct,color:0xf6f5f1,side:THREE.DoubleSide});
+  var cm=new THREE.Mesh(new THREE.PlaneGeometry(R.w,R.d),cmat);
+  cm.rotation.x=Math.PI/2;cm.position.set(R.w/2,CH,R.d/2);ceilG.add(cm);
+  var cols=clamp(Math.round(R.w/2.7),1,3),rows=clamp(Math.round(R.d/2.7),1,3),lamps=[];
+  var lensM=new THREE.MeshBasicMaterial({color:0xfdfcf4}),
+      trofM=new THREE.MeshBasicMaterial({color:0xaeb6bc});
+  for(var ci=0;ci<cols;ci++)for(var cj=0;cj<rows;cj++){
+    var tx3=R.w*(ci+.5)/cols,tz3=R.d*(cj+.5)/rows,
+        tw=Math.min(1.19,R.w/cols*.62),td=Math.min(.58,R.d/rows*.52);
+    var lens=new THREE.Mesh(new THREE.PlaneGeometry(tw,td),lensM);
+    lens.rotation.x=Math.PI/2;lens.position.set(tx3,CH-.012,tz3);ceilG.add(lens);
+    var fr=box(tw+.05,.055,td+.05,trofM,tx3,CH+.02,tz3);ceilG.add(fr);
+    lamps.push([tx3,tz3])}
+  /* Four lamps at most, so an older iPad keeps up - but spread over the room
+     on a grid of their own, shaped to the room. Picking every Nth troffer
+     would bunch them all at one end of a long room and leave the far end
+     dark. */
+  var lrow=clamp(Math.round(Math.sqrt(4*R.d/Math.max(.5,R.w))),1,4),
+      lcol=clamp(Math.floor(4/lrow),1,4);
+  for(var la=0;la<lcol;la++)for(var lb=0;lb<lrow;lb++){
+    var L3=new THREE.PointLight(0xfff6e6,.38,Math.max(R.w,R.d)*1.2,1);
+    L3.position.set(R.w*(la+.5)/lcol,CH-.18,R.d*(lb+.5)/lrow);worldG.add(L3)}
   // door leaf (open, swung into the room)
   var dxp=clamp(R.doorX,.2,R.w-.4),dwp=clamp(R.doorW,.6,R.w-dxp-.05),ddx=Math.sin(.09),ddz=-Math.cos(.09);
   if(!V.doorOpen){ddx=1;ddz=0}
@@ -938,6 +1025,10 @@ function build3d(){
   S.fx.forEach(function(f){
     var g=new THREE.Group();g.position.set(f.x,0,f.z);g.rotation.y=rad(f.face);g.userData.fx=f.id;
     var add=function(m){m.userData.fx=f.id;g.add(m)};
+    if(f.type!=='floor'){ // a soft shadow on the floor, so units sit in the room
+      var shw=new THREE.Mesh(new THREE.PlaneGeometry(f.len+.34,f.dep+.34),
+        new THREE.MeshBasicMaterial({map:blobTex(),transparent:true,depthWrite:false}));
+      shw.rotation.x=-Math.PI/2;shw.position.y=.005;shw.renderOrder=-1;g.add(shw)}
     if(isShelf(f)){
       var wire=shelfMat(f);
       for(var l=1;l<=f.levels;l++){
