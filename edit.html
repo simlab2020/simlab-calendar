@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="build" content="2026-12-06-headers">
+<meta name="build" content="2026-12-07-steady">
 <title>Sim Lab Calendar - Staff Edit</title>
 <style>
   body { font-family:"Segoe UI",system-ui,sans-serif; margin:0; padding:16px;
@@ -39,7 +39,11 @@
                  background:#c7d4e3; margin:0 4px; }
   #bar .barpush { flex:1 1 10px; }
   #bar #prev, #bar #next { font-size:17px; line-height:1; padding:5px 12px; }
-  #bar #wkLabel { font-size:16px; min-width:200px; text-align:center; }
+  /* Wide enough for the longest date range it can hold, so the arrow on
+     the right does not shuffle sideways as you page through the weeks and
+     end up under a finger aimed at the other one. */
+  #bar #wkLabel { font-size:16px; min-width:290px; text-align:center; }
+  #bar .barsep { margin:0 10px; }
   .navbar { display:flex; gap:6px; margin:0 0 14px; flex-wrap:wrap; }
   .navbar a { text-decoration:none; font-weight:600; font-size:13px;
               padding:6px 12px; border-radius:6px; color:#1f3864;
