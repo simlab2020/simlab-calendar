@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sim Lab - Floor View</title>
-<meta name="build" content="2026-11-30-multiloc">
+<meta name="build" content="2026-12-06-headers">
 <style>
   :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
           --fg:#fff; --muted:#8fb3cc; --note:#ffd9a0; }
@@ -16,7 +16,7 @@
   header { display:flex; align-items:center; gap:14px; padding:9px 16px;
            background:var(--panel); border-bottom:2px solid var(--line);
            flex-wrap:wrap; }
-  h1 { margin:0; font-size:clamp(15px,1.7vw,30px); letter-spacing:1px;
+  h1 { margin:0; font-size:17px; font-weight:700; letter-spacing:.2px;
        white-space:nowrap; }
   #day { font-size:clamp(11px,1.1vw,19px); color:var(--muted); }
   header button, header input, header select {
@@ -24,6 +24,16 @@
       border-radius:6px; padding:5px 11px; font-size:14px; cursor:pointer;
       font-weight:600; font-family:inherit; }
   header button:hover { color:var(--fg); border-color:var(--muted); }
+  /* ---- the mark, the same on every page ---- */
+  .brand { display:flex; align-items:center; gap:9px; text-decoration:none;
+           color:var(--fg); font-weight:700; font-size:14.5px;
+           white-space:nowrap; }
+  .brand .mark { width:27px; height:27px; border-radius:7px;
+                 background:var(--warm,#e0b36a); color:#0d1b2a; display:flex;
+                 align-items:center; justify-content:center; font-size:12px;
+                 font-weight:800; letter-spacing:.5px; }
+  .vr { width:1px; align-self:stretch; min-height:24px;
+        background:var(--line); }
   .navbar { display:flex; gap:4px; align-items:center; }
   .navbar a { text-decoration:none; font-weight:600; font-size:13px;
               padding:5px 11px; border-radius:6px; color:var(--muted);
@@ -256,9 +266,12 @@
 <body>
 
 <header>
-  <h1>FLOOR VIEW</h1>
+  <a class="brand" href="today.html"><span class="mark">SL</span>Sim Lab</a>
+  <span class="vr"></span>
+  <h1>Floor</h1>
   <div id="day"></div>
   <nav class="navbar">
+    <a href="today.html">Today</a>
     <a href="display.html">Week</a>
     <a href="floor.html" class="here">Floor</a>
     <a href="inventory.html">Inventory</a>
@@ -759,6 +772,7 @@ function draw() {
   if (ckOpen) paintChecklist(ckOpen);
   else if (stationOpen) openStation(stationOpen.roomId, stationOpen.stationId);
   else if (picked) side();
+  if (typeof fromHash === "function") fromHash();
 }
 
 /* ---------- side panel ---------- */
@@ -2356,9 +2370,28 @@ setInterval(() => {
 $("clock").textContent =
   new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
 
-console.log("floor.html build 2026-11-20-tidy");
+/* Arriving from the Today page with a room already in mind:
+   floor.html#room=122 opens that room's panel. The rooms may not have
+   arrived yet when the page loads, so this runs again on every snapshot
+   until it finds the room once. */
+let hashDone = false;
+function fromHash() {
+  if (hashDone) return;
+  const m = /[#&]room=([^&]*)/.exec(location.hash || "");
+  if (!m) { hashDone = true; return; }
+  const want = decodeURIComponent(m[1]);
+  if (!rooms.length && !(plan && plan.rects)) return;
+  hashDone = true;
+  picked = want;
+  side();
+  if (!roomOf(picked)) draw();
+}
+window.addEventListener("hashchange", () => { hashDone = false; fromHash(); });
+
+console.log("floor.html build 2026-12-06-today");
 watchDay();
 draw();
+fromHash();
 </script>
 </body>
 </html>

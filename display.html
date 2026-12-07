@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sim Lab - Week at a Glance</title>
-<meta name="build" content="2026-11-30-picklists">
+<meta name="build" content="2026-12-06-headers">
 <style>
   :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
           --fg:#fff; --muted:#8fb3cc; --today:#17334d; --note:#ffd9a0;
@@ -12,9 +12,17 @@
   * { box-sizing:border-box; }
   html,body { margin:0; height:100%; background:var(--bg); color:var(--fg);
               font-family:"Segoe UI",system-ui,sans-serif; overflow:hidden; }
-  header { display:flex; align-items:center; gap:18px; padding:9px 16px;
+  /* Three groups, left to right: what you are looking at, how to move
+     through it, and everything that is not this week. They used to be six
+     flex items in a row that wrapped wherever they ran out of width, which
+     is why the date kept breaking across three lines. */
+  header { display:flex; align-items:center; gap:16px; padding:8px 16px;
            background:var(--panel); color:var(--fg);
-           border-bottom:2px solid var(--line); }
+           border-bottom:2px solid var(--line); flex-wrap:wrap; }
+  #titleblock { display:flex; flex-direction:column; gap:3px; min-width:0; }
+  #meta { display:flex; align-items:center; gap:11px; flex-wrap:wrap; }
+  #right { margin-left:auto; display:flex; align-items:center; gap:13px;
+           flex-wrap:wrap; justify-content:flex-end; }
   #logo { height:calc(2.6vw * var(--s)); max-height:70px; width:auto;
           object-fit:contain; }
   #logo[hidden] { display:none; }
@@ -29,11 +37,12 @@
   #board { position:relative; }
   #board > * { position:relative; z-index:1; }
   header, #board, #notes, #offline { position:relative; z-index:1; }
-  h1 { font-size:calc(2.1vw * var(--s)); margin:0; letter-spacing:1px;
-       color:var(--fg); white-space:nowrap; }
-  #sub { font-size:calc(1.2vw * var(--s)); color:var(--muted); }
-  #clock { font-size:calc(1.5vw * var(--s)); color:var(--muted);
-           margin-left:auto; }
+  h1 { font-size:calc(2.05vw * var(--s)); margin:0; letter-spacing:.4px;
+       color:var(--fg); white-space:nowrap; line-height:1.08; }
+  #sub { font-size:calc(1.0vw * var(--s)); color:var(--muted);
+         white-space:nowrap; }
+  #clock { font-size:calc(1.4vw * var(--s)); color:var(--muted);
+           font-variant-numeric:tabular-nums; }
   #clock.hide, #sub.hide { display:none; }
   #nav { display:flex; gap:6px; }
   #nav button { background:transparent; border:1px solid var(--line);
@@ -42,17 +51,17 @@
                 font-weight:600; }
   #nav button:hover { color:var(--fg); border-color:var(--muted); }
   #nav.browsing button#todayWk { color:#8fe0a0; border-color:#8fe0a0; }
-  #clock { margin-left:14px; }
-  #admin { display:flex; gap:6px; margin-left:14px; }
-  /* Which term the board is showing, and how far into it. */
-  #semTag { margin-left:14px; white-space:nowrap; font-weight:700;
-            letter-spacing:.5px; font-size:calc(1.0vw * var(--s));
-            color:var(--fg); border:1px solid var(--line); border-radius:7px;
-            padding:5px 12px; background:rgba(255,255,255,.05);
+  #admin { display:flex; gap:6px; }
+  /* Which term the board is showing, and how far into it. It belongs with
+     the date, under the title, not adrift in the middle of the row. */
+  #semTag { white-space:nowrap; font-weight:700;
+            letter-spacing:.5px; font-size:calc(.82vw * var(--s));
+            color:var(--fg); border:1px solid var(--line); border-radius:6px;
+            padding:3px 9px; background:rgba(255,255,255,.05);
             text-transform:uppercase; }
   #semTag:empty, #semTag.hide { display:none; }
   #semTag.onbreak { color:#e0b36a; border-color:#8a6a1e; }
-  .navbar { display:flex; gap:4px; align-items:center; margin-left:14px; }
+  .navbar { display:flex; gap:4px; align-items:center; }
   .navbar a { text-decoration:none; font-weight:600; font-size:calc(0.85vw * var(--s));
               padding:4px 10px; border-radius:6px; color:var(--muted);
               border:1px solid var(--line); white-space:nowrap; }
@@ -359,27 +368,37 @@
 <div id="offline">CONNECTION LOST - schedule may be out of date</div>
 <header>
   <img id="logo" alt="" hidden>
-  <h1 id="wkTitle">Loading...</h1>
-  <div id="nav">
-    <button id="prevWk" title="Previous week">&#8249;</button>
-    <button id="todayWk" title="Back to this week">Today</button>
-    <button id="nextWk" title="Next week">&#8250;</button>
+  <div id="titleblock">
+    <h1 id="wkTitle">Loading...</h1>
+    <div id="meta">
+      <span id="sub"></span>
+      <span id="semTag" title="Which semester this is, and which week of it"></span>
+    </div>
   </div>
-  <div id="sub"></div>
-  <div id="clock"></div>
-  <nav class="navbar">
-    <a href="display.html" class="here">Week</a>
-    <a href="floor.html">Floor</a>
-    <a href="inventory.html">Inventory</a>
-    <a href="edit.html">Edit</a>
-    <a href="settings.html">Settings</a>
-  </nav>
-  <div id="semTag" title="Which semester this is, and which week of it"></div>
-  <div id="admin">
-    <button id="comment" title="Add a comment to today">&#128172;</button>
-    <button id="print" title="Print this view">&#128424;</button>
-    <button id="gear" title="Display settings">&#9881;</button>
-    <button id="who" title="Staff sign in">&#128274;</button>
+  <!-- Moving through the weeks. The reset button says "This week" rather
+       than "Today", which is now the name of a page: two buttons a thumb
+       apart, both called Today, doing different things, is a trap. -->
+  <div id="nav">
+    <button id="prevWk" title="The week before">&#8249;</button>
+    <button id="todayWk" title="Back to the current week">This week</button>
+    <button id="nextWk" title="The week after">&#8250;</button>
+  </div>
+  <div id="right">
+    <nav class="navbar">
+      <a href="today.html">Today</a>
+      <a href="display.html" class="here">Week</a>
+      <a href="floor.html">Floor</a>
+      <a href="inventory.html">Inventory</a>
+      <a href="edit.html">Edit</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+    <div id="clock"></div>
+    <div id="admin">
+      <button id="comment" title="Add a comment to today">&#128172;</button>
+      <button id="print" title="Print this view">&#128424;</button>
+      <button id="gear" title="Display settings">&#9881;</button>
+      <button id="who" title="Staff sign in">&#128274;</button>
+    </div>
   </div>
 </header>
 <div id="board"></div>
@@ -428,6 +447,9 @@ import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { firebaseConfig, COLORS as FALLBACK_COLORS, DEFAULT_SETTINGS }
   from "./firebase-config.js";
+import { breakWeeks as _breakWeeks, semesterOf as _semesterOf,
+         weekNumber as _weekNumber, weekTag as _weekTag,
+         semesterBadge as _semesterBadge } from "./term.js";
 import { buildList, score, badge } from "./checklist.js";
 
 // Persistent cache: if the network drops, the board keeps showing the last
@@ -899,81 +921,15 @@ function renderMulti() {
 // Weeks that do not count towards the number: spring break, a holiday week,
 // anything listed in Settings. Held as the Monday of each week, so checking
 // one is a single string compare.
-function breakWeeks() {
-  const out = {};
-  (settings.breaks || []).forEach(b => {
-    if (!b || !b.start) return;
-    const s0 = mondayOf(new Date(b.start + "T00:00:00"));
-    const e0 = mondayOf(new Date((b.end || b.start) + "T00:00:00"));
-    if (isNaN(s0) || isNaN(e0) || e0 < s0) return;
-    for (let c = new Date(s0); c <= e0; c = addDays(c, 7))
-      out[iso(c)] = b.name || "Break";
-  });
-  return out;
-}
+/* The term maths lives in term.js, shared with the Today page: a term date
+   corrected in Settings has to move both badges, and two copies of it would
+   eventually disagree. These wrappers keep the old one-argument calls. */
+function breakWeeks()      { return _breakWeeks(settings); }
+function semesterOf(d)     { return _semesterOf(d, settings); }
+function weekNumber(d)     { return _weekNumber(d, settings); }
+function weekTag(d)        { return _weekTag(d, settings); }
+function semesterBadge(d)  { return _semesterBadge(d, settings); }
 
-function semesterOf(d) {
-  const mon = mondayOf(d);
-  const base3 = [
-    ["Spring", settings.springStart],
-    ["Summer", settings.summerStart],
-    ["Fall",   settings.fallStart],
-    // the old single field still counts, so nothing breaks on upgrade
-    ["",       settings.semesterStart]
-  ].filter(t => t[1])
-   .map(t => ({ name: t[0], d: new Date(t[1] + "T00:00:00") }))
-   .filter(t => !isNaN(t.d));
-  if (!base3.length) return null;
-
-  // The three dates describe a year that repeats, so project each term into
-  // the neighbouring years too. Without this the count runs on for ever and
-  // next August reads "Summer WK 12" instead of "Fall WK 1".
-  const terms = [];
-  for (const t of base3)
-    for (const shift of [-1, 0, 1]) {
-      const d = new Date(t.d);
-      d.setFullYear(d.getFullYear() + shift);
-      terms.push({ name: t.name, start: mondayOf(d) });
-    }
-  terms.sort((a, b) => a.start - b.start);
-
-  // the latest term that has already begun
-  let pick = terms[0];
-  for (const t of terms) if (t.start <= mon) pick = t;
-
-  // Count the weeks rather than subtracting dates, so a break week can simply
-  // be skipped: the week after spring break carries on from the week before it.
-  const skip = breakWeeks();
-  let week = 0;
-  for (let c = new Date(pick.start); c <= mon; c = addDays(c, 7))
-    if (!skip[iso(c)]) week++;
-  const onBreak = skip[iso(mon)] || "";
-  return { name: pick.name, year: pick.start.getFullYear(),
-           week: onBreak ? null : week, breakName: onBreak };
-}
-
-function weekNumber(d) {
-  const t = semesterOf(d);
-  if (!t) return Math.round((d - mondayOf(new Date())) / 604800000);
-  return t.week == null ? 0 : t.week;
-}
-
-// "WK 12", "Fall WK 12", or the name of the break when the week is one.
-function weekTag(d) {
-  const t = semesterOf(d);
-  if (!t) return "WK " + weekNumber(d);
-  if (t.week == null) return (t.breakName || "BREAK").toUpperCase();
-  return (t.name ? t.name + " " : "") + "WK " + t.week;
-}
-
-// The header badge: "FALL 2026 - WEEK 13", or "SPRING 2027 - SPRING BREAK".
-function semesterBadge(d) {
-  const t = semesterOf(d);
-  if (!t) return "";
-  const term = (t.name ? t.name + " " : "") + t.year;
-  return term + " \u00b7 " + (t.week == null
-    ? (t.breakName || "Break") : "Week " + t.week);
-}
 function paintSemTag(d) {
   const el = document.getElementById("semTag");
   if (!el) return;
@@ -1714,7 +1670,7 @@ function dayNoteForm(key) {
     host.innerHTML = items.map((c, i) =>
       "<div class='cmtrow' data-i='" + i + "'>" +
         "<input class='cmt_t' value='" + esc(c.text) +
-          "' placeholder='description'>" +
+          "' placeholder='Marta out &middot; Lauren out @ 1:00'>" +
         "<select class='cmt_c'>" + cOpts(c.color) + "</select>" +
         "<span class='cmtsw' style='background:" +
           (colors[c.color] || "transparent") + "'></span>" +

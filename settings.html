@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="build" content="2026-11-30-nav">
+<meta name="build" content="2026-12-06-headers">
 <title>Sim Lab Calendar - Display Settings</title>
 <style>
       .brkhead, .brk { display:grid; gap:6px; align-items:center;
@@ -14,6 +14,32 @@
   body { font-family:"Segoe UI",system-ui,sans-serif; margin:0; padding:18px;
          background:#f4f6f8; color:#102a43; }
   h1 { font-size:20px; margin:0 0 4px; }
+  /* ---- the bar every page shares. These pages are light where the
+     others are dark, so the bar carries its own colours rather than
+     depending on theirs: the point is that it looks identical. ---- */
+  .appbar { display:flex; align-items:center; gap:14px; padding:8px 16px;
+            background:#152c42; border-bottom:2px solid #2c4257;
+            flex-wrap:wrap; color:#fff; margin:-16px -16px 18px; }
+  .appbar .brand { display:flex; align-items:center; gap:9px;
+                   text-decoration:none; color:#fff; font-weight:700;
+                   font-size:14.5px; white-space:nowrap; }
+  .appbar .mark { width:27px; height:27px; border-radius:7px;
+                  background:#e0b36a; color:#0d1b2a; display:flex;
+                  align-items:center; justify-content:center; font-size:12px;
+                  font-weight:800; letter-spacing:.5px; }
+  .appbar .vr { width:1px; align-self:stretch; min-height:24px;
+                background:#2c4257; }
+  .appbar h1 { margin:0; font-size:17px; font-weight:700; letter-spacing:.2px;
+               color:#fff; white-space:nowrap; }
+  .appbar .navbar { display:flex; gap:4px; align-items:center;
+                    flex-wrap:wrap; margin:0; }
+  .appbar .navbar a { text-decoration:none; font-weight:600; font-size:13px;
+                      padding:5px 11px; border-radius:6px; color:#8fb3cc;
+                      border:1px solid #2c4257; white-space:nowrap;
+                      background:none; }
+  .appbar .navbar a:hover { color:#fff; border-color:#8fb3cc; }
+  .appbar .navbar a.here { color:#fff; border-color:#8fb3cc;
+                           background:rgba(255,255,255,.07); }
   .navbar { display:flex; gap:6px; margin:0 0 14px; flex-wrap:wrap; }
   .navbar a { text-decoration:none; font-weight:600; font-size:13px;
               padding:6px 12px; border-radius:6px; color:#1f3864;
@@ -73,13 +99,19 @@
 </div>
 
 <div id="app" style="display:none">
-  <nav class="navbar">
-    <a href="display.html">Week board</a>
-    <a href="floor.html">Floor view</a>
-    <a href="inventory.html">Inventory</a>
-    <a href="edit.html">Edit schedule</a>
-    <a href="settings.html" class="here">Settings</a>
-  </nav>
+  <header class="appbar">
+    <a class="brand" href="today.html"><span class="mark">SL</span>Sim Lab</a>
+    <span class="vr"></span>
+    <h1>Settings</h1>
+    <nav class="navbar">
+      <a href="today.html">Today</a>
+      <a href="display.html">Week</a>
+      <a href="floor.html">Floor</a>
+      <a href="inventory.html">Inventory</a>
+      <a href="edit.html">Edit</a>
+      <a href="settings.html" class="here">Settings</a>
+    </nav>
+  </header>
   <h1>Display Settings</h1>
   <p class="hint">
     Changes save to the database and reach the wall screen within a second — no need to

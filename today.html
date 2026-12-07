@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sim Lab - Today</title>
+<meta name="build" content="2026-12-06-headers">
+<style>
+  :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
+          --fg:#fff; --muted:#8fb3cc; --warm:#e0b36a; --low:#ff9e9e;
+          --ok:#8fe0a0; --now:#4e9bd6; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; min-height:100%; background:var(--bg); color:var(--fg);
+              font-family:"Segoe UI",system-ui,sans-serif; }
+
+  header { display:flex; align-items:center; gap:14px; padding:9px 16px;
+           background:var(--panel); border-bottom:2px solid var(--line);
+           flex-wrap:wrap; position:sticky; top:0; z-index:20; }
+  h1 { margin:0; font-size:17px; font-weight:700; letter-spacing:.2px;
+       white-space:nowrap; }
+  .navbar { display:flex; gap:4px; align-items:center; flex-wrap:wrap; }
+  .navbar a { text-decoration:none; font-weight:600; font-size:13px;
+              padding:5px 11px; border-radius:6px; color:var(--muted);
+              border:1px solid var(--line); white-space:nowrap; }
+  .navbar a:hover { color:var(--fg); border-color:var(--muted); }
+  .navbar a.here { color:var(--fg); border-color:var(--muted);
+                   background:rgba(255,255,255,.06); }
+  /* ---- the mark, the same on every page ---- */
+  .brand { display:flex; align-items:center; gap:9px; text-decoration:none;
+           color:var(--fg); font-weight:700; font-size:14.5px;
+           white-space:nowrap; }
+  .brand .mark { width:27px; height:27px; border-radius:7px;
+                 background:var(--warm,#e0b36a); color:#0d1b2a; display:flex;
+                 align-items:center; justify-content:center; font-size:12px;
+                 font-weight:800; letter-spacing:.5px; }
+  .vr { width:1px; align-self:stretch; min-height:24px;
+        background:var(--line); }
+  header button { background:transparent; border:1px solid var(--line);
+      color:var(--muted); border-radius:6px; padding:5px 11px; font-size:14px;
+      cursor:pointer; font-weight:600; font-family:inherit; }
+  header button:hover { color:var(--fg); border-color:var(--muted); }
+  #who { margin-left:auto; }
+  #who.on { color:var(--ok); border-color:var(--ok); }
+  #stamp { font-size:13px; color:var(--muted); white-space:nowrap; }
+  #stamp b { color:var(--fg); font-weight:600; }
+
+  main { max-width:1100px; margin:0 auto; padding:18px 16px 60px; }
+
+  /* ---- what is happening this minute ---- */
+  #now { background:var(--panel); border:1px solid var(--line);
+         border-left:4px solid var(--now); border-radius:12px;
+         padding:16px 20px; margin-bottom:14px; }
+  #now.idle { border-left-color:var(--line); }
+  .eyebrow { font-size:11px; font-weight:700; letter-spacing:.16em;
+             color:var(--now); margin-bottom:7px; }
+  #now.idle .eyebrow { color:var(--muted); }
+  .nowline { font-size:clamp(18px,2.4vw,26px); font-weight:700;
+             line-height:1.25; }
+  .nowsub { font-size:14px; color:var(--muted); margin-top:5px; }
+
+  /* ---- things that want a human ---- */
+  #attn { border:1px solid rgba(224,179,106,.4); border-left:4px solid var(--warm);
+          background:rgba(224,179,106,.07); border-radius:12px;
+          padding:14px 20px; margin-bottom:14px; }
+  #attn .eyebrow { color:var(--warm); }
+  #attn ul { margin:0; padding-left:18px; }
+  #attn li { font-size:14.5px; line-height:1.55; }
+  #attn a { color:var(--warm); }
+
+  h2.sec { font-size:12px; font-weight:700; letter-spacing:.12em;
+           color:var(--muted); margin:24px 0 10px; }
+
+  /* ---- one session ---- */
+  .card { background:var(--panel); border:1px solid var(--line);
+          border-left:4px solid var(--line); border-radius:12px;
+          padding:0; margin-bottom:12px; overflow:hidden; }
+  .card.live { border-left-color:var(--now); }
+  .card.done { opacity:.6; }
+  .cardtop { display:flex; flex-wrap:wrap; gap:18px; padding:15px 20px;
+             align-items:flex-start; }
+  .when { min-width:118px; }
+  .when .t { font-size:19px; font-weight:700; white-space:nowrap;
+             font-variant-numeric:tabular-nums; }
+  .when .d { font-size:12.5px; color:var(--muted); margin-top:2px; }
+  .what { flex:999 1 320px; min-width:220px; }
+  .what .course { font-size:19px; font-weight:700; line-height:1.2; }
+  .what .block { font-size:14.5px; color:var(--muted); margin-top:3px; }
+  .what .meta { font-size:13.5px; color:var(--muted); margin-top:7px; }
+  .roomtag { font-size:22px; font-weight:800; letter-spacing:.02em;
+             padding:6px 13px; border-radius:9px; background:rgba(255,255,255,.07);
+             border:1px solid var(--line); white-space:nowrap; }
+  .flag { font-size:10.5px; font-weight:700; letter-spacing:.08em;
+          border-radius:4px; padding:2px 7px; margin-left:8px;
+          vertical-align:middle; background:rgba(224,179,106,.18);
+          color:var(--warm); }
+  .flag.live { background:rgba(78,155,214,.2); color:var(--now); }
+
+  .cardbody { padding:0 20px 15px; display:flex; flex-direction:column; gap:12px; }
+  .lbl { font-size:11px; font-weight:700; letter-spacing:.1em;
+         color:var(--muted); margin-bottom:5px; }
+  .bar { height:7px; border-radius:4px; background:rgba(255,255,255,.08);
+         overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--ok); }
+  .bar.part i { background:var(--warm); }
+  .bar.none i { background:var(--low); }
+  .ckline { font-size:13.5px; color:var(--muted); margin-top:5px; }
+  .chips2 { display:flex; flex-wrap:wrap; gap:6px; }
+  .itemchip { font-size:13px; border:1px solid var(--line); border-radius:14px;
+              padding:4px 11px; color:var(--fg); background:rgba(255,255,255,.04); }
+  .itemchip.over { border-color:var(--low); color:var(--low); }
+  .stn { font-size:13.5px; line-height:1.5; }
+  .stn b { color:var(--fg); }
+  .note { font-size:13.5px; line-height:1.5; color:var(--muted);
+          white-space:pre-wrap; }
+  .acts { display:flex; flex-wrap:wrap; gap:8px; padding:0 20px 15px; }
+  .acts a { text-decoration:none; font-size:13.5px; font-weight:600;
+            border:1px solid var(--line); border-radius:8px; padding:9px 14px;
+            color:var(--muted); }
+  .acts a:hover { color:var(--fg); border-color:var(--muted); }
+
+  /* ---- the rooms, at a glance ---- */
+  #glance { display:grid; gap:8px;
+            grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); }
+  .rm { border:1px solid var(--line); border-radius:9px; padding:9px 11px;
+        text-decoration:none; color:var(--muted); display:block; }
+  .rm b { display:block; font-size:16px; color:var(--fg); font-weight:700; }
+  .rm span { font-size:11.5px; }
+  .rm.busy { border-color:var(--now); background:rgba(78,155,214,.1); }
+  .rm.busy span { color:var(--now); }
+  .rm.later { border-color:var(--line); background:rgba(255,255,255,.04); }
+
+  .notecard { background:var(--panel); border:1px solid var(--line);
+              border-radius:10px; padding:13px 16px; margin-bottom:9px;
+              font-size:14.5px; line-height:1.5; white-space:pre-wrap; }
+  .notecard .by { font-size:12px; color:var(--muted); margin-top:6px; }
+  .empty { color:var(--muted); font-size:15px; padding:14px 2px; }
+  a { color:var(--muted); }
+
+  @media (max-width:640px) {
+    .when { min-width:0; }
+    .roomtag { font-size:18px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <a class="brand" href="today.html"><span class="mark">SL</span>Sim Lab</a>
+  <span class="vr"></span>
+  <h1>Today</h1>
+  <nav class="navbar">
+    <a href="today.html" class="here">Today</a>
+    <a href="display.html">Week</a>
+    <a href="floor.html">Floor</a>
+    <a href="inventory.html">Inventory</a>
+    <a href="edit.html">Edit</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <span id="stamp"></span>
+  <button id="who">Sign in</button>
+</header>
+
+<main>
+  <div id="now" class="idle"><div class="eyebrow">RIGHT NOW</div>
+    <div class="nowline">Loading&hellip;</div></div>
+  <div id="attn" hidden></div>
+
+  <h2 class="sec" id="schHead">TODAY'S SCHEDULE</h2>
+  <div id="sch"><p class="empty">Loading&hellip;</p></div>
+
+  <h2 class="sec" id="noteHead" hidden>NOTES FOR TODAY</h2>
+  <div id="notes"></div>
+
+  <h2 class="sec">EVERY ROOM, RIGHT NOW</h2>
+  <div id="glance"></div>
+</main>
+
+<script type="module">
+import { initializeApp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { initializeFirestore, persistentLocalCache, collection, doc, query,
+         where, onSnapshot, getDoc }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { firebaseConfig } from "./firebase-config.js";
+import { buildList, score } from "./checklist.js";
+import { iso, semesterBadge } from "./term.js";
+
+const app = initializeApp(firebaseConfig);
+const db = initializeFirestore(app, {
+  localCache: persistentLocalCache(),
+  experimentalAutoDetectLongPolling: true
+});
+const auth = getAuth(app);
+const $ = id => document.getElementById(id);
+const esc = t => String(t == null ? "" : t)
+  .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+  .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+
+const TODAY = iso(new Date());
+let settings = {}, rooms = [], bookings = [], notes = {}, skills = [],
+    inventory = [], setups = {}, user = null;
+let loaded = { settings:false, rooms:false, bookings:false };
+
+/* ---- the clock -----------------------------------------------------
+   Everything on this page is answering "what is going on right now", so
+   the minute has to be live: a page left open on the office screen since
+   this morning must not still be announcing this morning's session. */
+// __NOW is a test seam: a fixed minute-of-the-day, so the behaviour that
+// depends on the clock can be checked at any hour without waiting for one.
+const nowMin = () => {
+  if (typeof window.__NOW === "number") return window.__NOW;
+  const d = new Date(); return d.getHours()*60 + d.getMinutes();
+};
+const toMin = t => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ""));
+  return m ? (+m[1]) * 60 + (+m[2]) : null;
+};
+const hhmm = m => String(Math.floor(m/60)).padStart(2,"0") + ":" +
+                  String(m % 60).padStart(2,"0");
+function howLong(mins) {
+  if (mins < 1) return "less than a minute";
+  if (mins < 60) return mins + (mins === 1 ? " minute" : " minutes");
+  const h = Math.floor(mins/60), r = mins % 60;
+  return h + (h === 1 ? " hour" : " hours") + (r ? " " + r + " min" : "");
+}
+
+/* ---- data ----------------------------------------------------------
+   The same collections and the same local cache as every other page, so
+   a tablet carried away from the wifi still shows this morning's board. */
+getDoc(doc(db,"settings","display")).then(s => {
+  if (s.exists()) settings = s.data();
+}).catch(() => {}).finally(() => { loaded.settings = true; draw(); });
+
+onSnapshot(query(collection(db,"rooms")), snap => {
+  if (snap.metadata.fromCache && snap.empty && rooms.length) return;
+  rooms = snap.docs.map(d => ({ id:d.id, ...d.data() }))
+    .filter(r => r.active !== false)
+    .sort((a,b) => (a.order || 0) - (b.order || 0));
+  loaded.rooms = true; draw();
+}, err => fail("rooms", err));
+
+onSnapshot(query(collection(db,"bookings"), where("date","==",TODAY)), snap => {
+  if (snap.metadata.fromCache && snap.empty && bookings.length) return;
+  bookings = snap.docs.map(d => ({ id:d.id, ...d.data() }))
+    .filter(b => !b.hide);
+  loaded.bookings = true; draw();
+}, err => fail("today's bookings", err));
+
+onSnapshot(query(collection(db,"dayNotes"), where("date","==",TODAY)), snap => {
+  notes = {}; snap.docs.forEach(d => notes[d.id] = d.data()); draw();
+}, err => fail("the day's notes", err));
+
+onSnapshot(collection(db,"skills"), snap => {
+  if (snap.metadata.fromCache && snap.empty && skills.length) return;
+  skills = snap.docs.map(d => ({ id:d.id, ...d.data() })); draw();
+}, () => {});
+
+onSnapshot(collection(db,"inventory"), snap => {
+  if (snap.metadata.fromCache && snap.empty && inventory.length) return;
+  inventory = snap.docs.map(d => ({ id:d.id, ...d.data() })); draw();
+}, () => {});
+
+onSnapshot(collection(db,"setup"), snap => {
+  const next = {};
+  snap.docs.forEach(d => {
+    const v = d.data();
+    next[d.id] = { state:v.state || {}, notes:v.notes || {},
+                   extra:v.extra || [], by:v.by || "" };
+  });
+  setups = next; draw();
+}, () => {});
+
+function fail(what, err) {
+  console.error(what, err);
+  $("sch").innerHTML = "<p class='empty'>Could not load " + esc(what) +
+    ". If this is the first run, the database rules may not be published yet.</p>";
+}
+
+/* ---- little lookups ---- */
+const roomOf = id => rooms.find(r => r.id === id);
+const roomLabelOf = id => { const r = roomOf(id); return r ? (r.label || r.id) : (id || ""); };
+const roomNameOf = id => { const r = roomOf(id); return r ? (r.roomName || "") : ""; };
+const itemById = id => inventory.find(i => i.id === id) || { qty:0 };
+const itemLow = it => !!it.par && (it.qty || 0) <= it.par;
+function itemBookedToday(id, exceptId) {
+  return bookings.reduce((n, b) => n + (b.id === exceptId ? 0 :
+    ((b.items || []).filter(x => x.id === id)
+      .reduce((m, x) => m + (+x.qty || 1), 0))), 0);
+}
+const setupOf = id => setups[id] || { state:{}, notes:{}, extra:[], by:"" };
+function ckScore(b) {
+  try {
+    return score(buildList(Object.assign({}, b, { __extra: setupOf(b.id).extra || [] }),
+                           { skills, inventory, roomLabel: roomLabelOf }),
+                 setupOf(b.id).state);
+  } catch (e) { return { done:0, total:0 }; }
+}
+
+/* Bookings in the order they happen. Anything with no start time sorts to
+   the end rather than to midnight, where it would pretend to be first. */
+function ordered() {
+  return bookings.slice().sort((a,b) => {
+    const x = toMin(a.start), y = toMin(b.start);
+    if (x == null && y == null) return (a.course||"").localeCompare(b.course||"");
+    if (x == null) return 1;
+    if (y == null) return -1;
+    return x - y || roomLabelOf(a.roomId).localeCompare(roomLabelOf(b.roomId));
+  });
+}
+const isLive = (b, n) => {
+  const s = toMin(b.start), e = toMin(b.end);
+  return s != null && e != null && s <= n && n < e;
+};
+const isOver = (b, n) => { const e = toMin(b.end); return e != null && e <= n; };
+
+/* ---- the page ---- */
+function draw() {
+  if (!loaded.rooms || !loaded.bookings) return;
+  const n = nowMin(), list = ordered();
+  paintStamp();
+  paintNow(list, n);
+  paintAttention(list, n);
+  paintSchedule(list, n);
+  paintNotes();
+  paintGlance(list, n);
+}
+
+function paintStamp() {
+  const d = new Date();
+  const day = d.toLocaleDateString([], { weekday:"long", month:"long", day:"numeric" });
+  const badge = settings.showSemester === false ? "" : semesterBadge(d, settings);
+  $("stamp").innerHTML = "<b>" + esc(day) + "</b>" +
+    (badge ? " &middot; " + esc(badge) : "") +
+    " &middot; " + esc(d.toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }));
+}
+
+function paintNow(list, n) {
+  const live = list.filter(b => isLive(b, n));
+  const next = list.find(b => { const s = toMin(b.start); return s != null && s > n; });
+  const box = $("now");
+  box.classList.toggle("idle", !live.length);
+  let h = "<div class='eyebrow'>" + (live.length ? "RIGHT NOW" : "NOTHING RUNNING") + "</div>";
+  if (live.length) {
+    h += live.map(b => {
+      const left = toMin(b.end) - n;
+      return "<div class='nowline'>" + esc(b.course || b.name || "Session") +
+        " &middot; " + esc(roomLabelOf(b.roomId)) +
+        " &middot; " + howLong(left) + " left</div>";
+    }).join("");
+  } else {
+    h += "<div class='nowline'>The lab is clear</div>";
+  }
+  const bits = [];
+  if (next) {
+    const s = toMin(next.start);
+    bits.push("Next: " + (next.course || next.name || "Session") + " in " +
+      roomLabelOf(next.roomId) + " at " + hhmm(s) +
+      " — " + howLong(s - n) + " away");
+  } else if (list.length) {
+    bits.push("Nothing else is booked today");
+  }
+  if (!list.length) bits.push("Nothing is booked today");
+  $("now").innerHTML = h + (bits.length
+    ? "<div class='nowsub'>" + esc(bits.join(" · ")) + "</div>" : "");
+}
+
+/* Only the things somebody has to do something about, and only while there
+   is still time to do them. A warning that cannot be acted on is noise. */
+function paintAttention(list, n) {
+  const out = [];
+  list.forEach(b => {
+    const s = toMin(b.start);
+    if (s != null && s - n > 0 && s - n <= 120) {
+      const sc = ckScore(b);
+      if (sc.total && sc.done < sc.total)
+        out.push(esc(roomLabelOf(b.roomId)) + " is not set up for " +
+          esc(b.course || "the next session") + " at " + esc(hhmm(s)) +
+          " — " + (sc.total - sc.done) + " of " + sc.total + " still to do");
+    }
+    if (b.status === "tentative" && !isOver(b, n))
+      out.push(esc(b.course || "A session") + " in " + esc(roomLabelOf(b.roomId)) +
+        " is still marked tentative");
+  });
+  // supplies, counted across the whole day so two sessions sharing one box show up
+  const seen = new Set();
+  list.forEach(b => (b.items || []).forEach(x => {
+    if (seen.has(x.id)) return;
+    seen.add(x.id);
+    const inv = itemById(x.id);
+    const needed = itemBookedToday(x.id, null);
+    if (needed > (inv.qty || 0))
+      out.push("Today's sessions need " + needed + " × " +
+        esc(inv.name || x.name || x.id) + " and there " +
+        ((inv.qty || 0) === 1 ? "is " : "are ") + (inv.qty || 0) +
+        " — <a href='inventory.html#q=" +
+        encodeURIComponent(inv.name || "") + "'>check the inventory</a>");
+    else if (itemLow(inv))
+      out.push(esc(inv.name || x.name || x.id) + " is down to " + (inv.qty || 0) +
+        " and is needed today — <a href='inventory.html#q=" +
+        encodeURIComponent(inv.name || "") + "'>check the inventory</a>");
+  }));
+  const box = $("attn");
+  box.hidden = !out.length;
+  if (out.length)
+    box.innerHTML = "<div class='eyebrow'>WORTH A LOOK BEFORE ANYTHING ELSE</div>" +
+      "<ul>" + out.map(t => "<li>" + t + "</li>").join("") + "</ul>";
+}
+
+function paintSchedule(list, n) {
+  $("schHead").textContent = list.length
+    ? "TODAY'S SCHEDULE — " + list.length +
+      (list.length === 1 ? " SESSION" : " SESSIONS")
+    : "TODAY'S SCHEDULE";
+  if (!list.length) {
+    $("sch").innerHTML = "<p class='empty'>Nothing is booked today. " +
+      "<a href='display.html'>See the rest of the week</a>, or " +
+      "<a href='edit.html'>add a session</a>.</p>";
+    return;
+  }
+  $("sch").innerHTML = list.map(b => card(b, n)).join("");
+}
+
+function card(b, n) {
+  const live = isLive(b, n), over = isOver(b, n);
+  const s = toMin(b.start), e = toMin(b.end);
+  const time = (b.start || "") + (b.end ? " – " + b.end : "");
+  const dur = (s != null && e != null && e > s) ? howLong(e - s) : "";
+  const tint = b.color ? " style='border-left-color:" + esc(b.color) + "'" : "";
+
+  let h = "<article class='card" + (live ? " live" : "") + (over ? " done" : "") +
+          "'" + (live ? "" : tint) + ">";
+  h += "<div class='cardtop'>" +
+    "<div class='when'><div class='t'>" + esc(time || "Time not set") + "</div>" +
+      "<div class='d'>" + esc(over ? "finished" : dur) + "</div></div>" +
+    "<div class='what'><div class='course'>" +
+      esc(b.course || b.name || "Session") +
+      (live ? "<span class='flag live'>ON NOW</span>" : "") +
+      (b.status === "tentative" ? "<span class='flag'>TENTATIVE</span>" : "") +
+      "</div>" +
+      (b.block ? "<div class='block'>" + esc(b.block) + "</div>" : "") +
+      metaLine(b) +
+    "</div>" +
+    "<div class='roomtag' title='" + esc(roomNameOf(b.roomId)) + "'>" +
+      esc(roomLabelOf(b.roomId)) + "</div>" +
+  "</div>";
+
+  const body = [];
+  const sc = ckScore(b);
+  if (sc.total) {
+    const pct = Math.round(sc.done / sc.total * 100);
+    const cls = sc.done === sc.total ? "" : (sc.done ? " part" : " none");
+    body.push("<div><div class='lbl'>SETTING UP</div>" +
+      "<div class='bar" + cls + "'><i style='width:" + pct + "%'></i></div>" +
+      "<div class='ckline'>" + sc.done + " of " + sc.total + " done" +
+      (setupOf(b.id).by ? " · last touched by " + esc(setupOf(b.id).by) : "") +
+      "</div></div>");
+  }
+  if (b.stations && b.stations.length)
+    body.push("<div><div class='lbl'>STATIONS</div>" + b.stations.map(x =>
+      "<div class='stn'><b>" + esc(x.label || "Station") + "</b>" +
+      (x.skill ? " — " + esc(x.skill) : "") +
+      (x.supplies ? "<br>" + esc(x.supplies) : "") + "</div>").join("") + "</div>");
+  if (b.items && b.items.length)
+    body.push("<div><div class='lbl'>EQUIPMENT</div><div class='chips2'>" +
+      b.items.map(x => {
+        const inv = itemById(x.id);
+        const short = itemBookedToday(x.id, null) > (inv.qty || 0) || itemLow(inv);
+        return "<span class='itemchip" + (short ? " over" : "") + "'>" +
+          esc(inv.name || x.name || x.id) +
+          ((+x.qty || 1) > 1 ? " ×" + (+x.qty) : "") +
+          (x.station ? " @ " + esc(x.station) : "") +
+          (short ? " ⚠" : "") + "</span>";
+      }).join("") + "</div></div>");
+  if (b.setup)
+    body.push("<div><div class='lbl'>SETUP NOTES</div><div class='note'>" +
+      esc(b.setup) + "</div></div>");
+  if (body.length) h += "<div class='cardbody'>" + body.join("") + "</div>";
+
+  const acts = ["<a href='floor.html#room=" + encodeURIComponent(b.roomId || "") +
+                "'>Show the room</a>",
+                "<a href='display.html'>Open on the board</a>",
+                "<a href='edit.html'>Change this</a>"];
+  if (b.link) acts.push("<a href='" + esc(b.link) + "' target='_blank' rel='noopener'>Course link</a>");
+  h += "<div class='acts'>" + acts.join("") + "</div>";
+  return h + "</article>";
+}
+
+function metaLine(b) {
+  const bits = [];
+  if (b.instructor) bits.push(b.instructor);
+  if (b.groupSize) bits.push(b.groupSize + " students");
+  if (b.stations && b.stations.length)
+    bits.push(b.stations.length + (b.stations.length === 1 ? " station" : " stations"));
+  if (b.contact) bits.push(b.contact);
+  if (roomNameOf(b.roomId)) bits.push(roomNameOf(b.roomId));
+  return bits.length ? "<div class='meta'>" + esc(bits.join(" · ")) + "</div>" : "";
+}
+
+/* A day can carry several comments, each with its own colour. Days saved
+   before that held a single `text`, so read both and nothing disappears. */
+function dayComments(nrec) {
+  if (!nrec) return [];
+  if (Array.isArray(nrec.items) && nrec.items.length) return nrec.items;
+  if (nrec.text) return [{ text:nrec.text, by:nrec.by || "" }];
+  return [];
+}
+function paintNotes() {
+  const all = [];
+  Object.keys(notes).forEach(k => dayComments(notes[k]).forEach(c => all.push(c)));
+  $("noteHead").hidden = !all.length;
+  $("notes").innerHTML = all.map(c =>
+    "<div class='notecard'" +
+      (c.color ? " style='border-left:4px solid " + esc(c.color) + "'" : "") +
+      ">" + esc(c.text || "") +
+      (c.by ? "<div class='by'>" + esc(c.by) + "</div>" : "") + "</div>").join("");
+}
+
+/* Every room on one screen, so somebody looking for a free room does not
+   have to read the schedule and work it out. */
+function paintGlance(list, n) {
+  $("glance").innerHTML = rooms.map(r => {
+    const mine = list.filter(b => b.roomId === r.id);
+    const live = mine.find(b => isLive(b, n));
+    const soon = mine.find(b => { const s = toMin(b.start); return s != null && s > n; });
+    const cls = live ? " busy" : (soon ? " later" : "");
+    const what = live
+      ? "in use · until " + (live.end || "?")
+      : soon ? "free · booked " + (soon.start || "later") : "free all day";
+    return "<a class='rm" + cls + "' href='floor.html#room=" +
+      encodeURIComponent(r.id) + "'><b>" + esc(r.label || r.id) + "</b>" +
+      "<span>" + esc(what) + "</span></a>";
+  }).join("");
+}
+
+window.__redraw = draw;   // the other half of the __NOW seam
+
+/* The minute matters here, so redraw on it rather than waiting for a
+   snapshot that may never come on a quiet day. */
+setInterval(() => { if (loaded.rooms && loaded.bookings) draw(); }, 30000);
+
+/* A screen left on overnight must not still be showing yesterday. */
+setInterval(() => { if (iso(new Date()) !== TODAY) location.reload(); }, 60000);
+
+/* ---- signing in ---- */
+onAuthStateChanged(auth, u => {
+  user = u;
+  $("who").textContent = u ? "Sign out" : "Sign in";
+  $("who").classList.toggle("on", !!u);
+});
+$("who").onclick = async () => {
+  if (user) { await signOut(auth); return; }
+  const email = prompt("Email");
+  if (!email) return;
+  const pass = prompt("Password");
+  if (!pass) return;
+  try { await signInWithEmailAndPassword(auth, email, pass); }
+  catch (e) { alert("Could not sign in: " + e.message); }
+};
+</script>
+</body>
+</html>
