@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sim Lab - Week at a Glance</title>
-<meta name="build" content="2026-12-08-copyday">
+<meta name="build" content="2026-12-08-dropdowns">
 <style>
   :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
           --fg:#fff; --muted:#8fb3cc; --today:#17334d; --note:#ffd9a0;
@@ -260,6 +260,12 @@
       background:#ffffff; color:#102a43; font-size:16px; }
   .f input::placeholder { color:#7a8794; }
   .f select { appearance:auto; }
+  /* The page declares a dark colour scheme, so Windows draws every
+     dropdown's open list dark - and these selects sit on white, with
+     near-black text, which left the open list as black text on black. The
+     fields are light, so their lists must be too. */
+  .f select, #runRow select { color-scheme: light; }
+  .f option, #runRow option { background:#fff; color:#102a43; }
   .f .two { display:grid; grid-template-columns:1fr 1fr; gap:0 10px; }
   #roomPick, #dayPick, #scopePick { display:flex; flex-wrap:wrap; gap:6px;
                                      margin-top:4px; }
@@ -276,8 +282,8 @@
              padding:2px 8px; }
   .runpick b { color:#667; font-weight:600; }
   #runRow select { width:auto; min-width:62px; }
-  #runRow .runpick select { border:none; background:transparent;
-                            color:#111; padding:6px 2px; min-width:50px;
+  #runRow .runpick select { border:none; background:#fff;
+                            color:#102a43; padding:6px 2px; min-width:50px;
                             font-size:15px; }
   #runRow span { color:var(--muted); font-size:14px; }
   #runRow .runto { margin:0 2px; }
@@ -456,7 +462,7 @@
        apart, both called Today, doing different things, is a trap. -->
   <div id="nav">
     <button id="prevWk" title="The week before">&#8249;</button>
-    <button id="todayWk" title="Back to the current week">Return to this week</button>
+    <button id="todayWk" title="Back to the current week">This week</button>
     <button id="nextWk" title="The week after">&#8250;</button>
   </div>
   <div id="right">
