@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sim Lab - Week at a Glance</title>
-<meta name="build" content="2026-12-07-scope">
+<meta name="build" content="2026-12-08-justtimes">
 <style>
   :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
           --fg:#fff; --muted:#8fb3cc; --today:#17334d; --note:#ffd9a0;
@@ -80,6 +80,9 @@
             text-transform:uppercase; }
   #semTag:empty, #semTag.hide { display:none; }
   #semTag.onbreak { color:#e0b36a; border-color:#8a6a1e; }
+  /* A break week is tinted wherever its name ends up - in the badge when
+     you are on this week, in the title once paging has swapped them. */
+  h1.onbreak { color:#e0b36a; }
   .navbar { display:flex; gap:4px; align-items:center; }
   .navbar a { text-decoration:none; font-weight:600; font-size:calc(0.85vw * var(--s));
               padding:4px 10px; border-radius:6px; color:var(--muted);
@@ -260,6 +263,30 @@
   .f .two { display:grid; grid-template-columns:1fr 1fr; gap:0 10px; }
   #roomPick, #dayPick, #scopePick { display:flex; flex-wrap:wrap; gap:6px;
                                      margin-top:4px; }
+  /* One tap instead of typing the hours out. A dropdown arrow on a text
+     box is easy not to notice; these are not. */
+  .runblock { margin-bottom:10px; }
+  #runRow { display:flex; flex-wrap:wrap; align-items:center; gap:8px;
+            margin-top:4px; }
+  /* The three boxes read as one field, like the other inputs on this
+     sheet: white, dark text. Transparent on the dark panel made them
+     invisible. */
+  .runpick { display:inline-flex; align-items:center; gap:2px;
+             background:#fff; color:#111; border-radius:8px;
+             padding:2px 8px; }
+  .runpick b { color:#667; font-weight:600; }
+  #runRow select { width:auto; min-width:62px; }
+  #runRow .runpick select { border:none; background:transparent;
+                            color:#111; padding:6px 2px; min-width:50px;
+                            font-size:15px; }
+  #runRow span { color:var(--muted); font-size:14px; }
+  #runRow .runto { margin:0 2px; }
+  #runHint.warn { color:var(--warm,#e0b36a); font-weight:600; }
+  #runRow #e_runclear { background:transparent; border:1px solid var(--line);
+    color:var(--muted); border-radius:7px; padding:6px 12px; font-size:13px;
+    cursor:pointer; font-family:inherit; }
+  #runRow #e_runclear:hover { color:var(--fg); border-color:var(--muted); }
+  #runHint { font-size:13px; }
   #scopePick label { display:inline-flex; align-items:center; gap:6px; margin:0;
     border:1px solid var(--line); border-radius:7px; padding:7px 12px;
     font-size:14px; cursor:pointer; }
@@ -769,7 +796,8 @@ function weekTableHTML(weekStart, opts) {
                   "' style='background:" + chipBg + ";color:" + contrastOn(chipBg) + "'>" +
                   (b.icon ? esc(b.icon) + " " : "") + esc(b.course||"") +
                   (compact ? "" : setupMark(b)) +
-                  (!compact && b.block ? "<small>" + esc(b.block) + "</small>" : "") +
+                  (!compact && timeLine(b)
+                    ? "<small>" + esc(timeLine(b)) + "</small>" : "") +
                   "</span>";
         });
         html += "</td>";
@@ -825,13 +853,25 @@ function render() {
 function renderSingle() {
   const off = offset + browseShift;
   const weekStart = addDays(base, off*7);
-  document.getElementById("wkTitle").textContent = weekLabel(off);
+  /* Paging away from this week swaps the two labels over. Which week you
+     are looking at - Spring 2027, week 3 - is what you need to know; how
+     many weeks away it happens to be is the footnote. On the current week
+     nothing moves: the title stays whatever Settings says, and the term
+     keeps its badge. */
+  const termNow = settings.showSemester === false ? "" : semesterBadge(weekStart);
+  const howFar  = weekLabel(off);
+  const browsingWeek = off !== 0 && !!termNow;
+  const titleEl = document.getElementById("wkTitle");
+  titleEl.textContent = browsingWeek ? termNow : howFar;
+  const term = semesterOf(weekStart);
+  titleEl.classList.toggle("onbreak",
+    browsingWeek && !!(term && term.week == null));
   document.getElementById("sub").textContent =
     weekStart.toLocaleDateString(undefined,{month:"long",day:"numeric"}) + " - " +
     addDays(weekStart,6).toLocaleDateString(undefined,
       {month:"long",day:"numeric",year:"numeric"});
 
-  paintSemTag(weekStart);
+  paintSemTag(weekStart, browsingWeek ? howFar : null);
 
   const host = document.getElementById("board");
   host.style.removeProperty("--cols");
@@ -960,12 +1000,16 @@ function weekNumber(d)     { return _weekNumber(d, settings); }
 function weekTag(d)        { return _weekTag(d, settings); }
 function semesterBadge(d)  { return _semesterBadge(d, settings); }
 
-function paintSemTag(d) {
+// `instead` replaces the badge's text when the title has taken the term
+// over - see renderSingle. The break tint belongs to the term, so it only
+// applies when the badge is actually showing the term.
+function paintSemTag(d, instead) {
   const el = document.getElementById("semTag");
   if (!el) return;
   const t = semesterOf(d);
-  el.textContent = settings.showSemester === false ? "" : semesterBadge(d);
-  el.classList.toggle("onbreak", !!(t && t.week == null));
+  el.textContent = instead != null ? instead
+                 : settings.showSemester === false ? "" : semesterBadge(d);
+  el.classList.toggle("onbreak", instead == null && !!(t && t.week == null));
 }
 
 function weekHasBookings(off) {
@@ -1393,7 +1437,8 @@ function entryHtml(b, showRoom) {
   const add = (k,v) => { if (v) rows += "<dt>" + k + "</dt><dd>" + esc(v) + "</dd>"; };
   if (showRoom) add("Room", roomLabel(b.roomId));
   if (b.start || b.end)
-    add("Time", (b.start || "?") + " \u2013 " + (b.end || "?"));
+    add("Time", (b.start ? ampm(b.start) : "?") + " \u2013 " +
+                (b.end ? ampm(b.end) : "?"));
   add("Instructor", b.instructor);
   if (b.groupSize) {
     rows += "<dt>Group</dt><dd>" + b.groupSize +
@@ -1464,7 +1509,7 @@ function entryHtml(b, showRoom) {
          esc(b.course||"") +
          (b.status === "tentative" ? "<span class='flag'>TENTATIVE</span>" : "") +
          "</h3>" + editBtn + "</div>" +
-         "<div class='when'>" + (b.block ? esc(b.block) : "Time not set") +
+         "<div class='when'>" + (timeLine(b) || "Time not set") +
          "</div>" + (rows ? "<dl class='kv'>" + rows + "</dl>" : "") +
          linkRow + ck + stn + itm + "</div>";
 }
@@ -1910,7 +1955,68 @@ function signInForm(then) {
    ordered by what this lab actually schedules rather than alphabetically.
    A datalist rather than a dropdown: it suggests without forbidding, so a
    brand new course is still just typed in. */
-const BLOCK_HINTS = ["AM", "PM", "08:00-12:00", "13:00-16:00", "All day"];
+/* Written the way the lab writes them, because these sit next to whatever
+   is already in use and a list in two different styles reads as two
+   lists. Anything already typed into a booking comes first - see
+   usedValues - so after a term of real bookings this tail is rarely
+   reached. */
+
+/* Every quarter hour the lab could plausibly run, 6am to 10pm. A list to
+   pick from beats a clock widget here: the hours are always on the quarter,
+   and a dropdown works the same on the office PC and on an iPad. */
+const TIME_LIST = (() => {
+  const out = [];
+  for (let m = 6*60; m <= 22*60; m += 15)
+    out.push(String(Math.floor(m/60)).padStart(2,"0") + ":" +
+             String(m%60).padStart(2,"0"));
+  return out;
+})();
+const minsOf = t => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t||""));
+  return m ? (+m[1])*60 + (+m[2]) : null;
+};
+/* 24-hour "16:30" is what gets stored - it sorts, it is unambiguous, and
+   it is what the Today page reads. Everything a person sees is 12-hour. */
+/* The second line of a chip. Real hours when the booking has them; for
+   anything booked before the hours existed, whatever was written in the
+   old block field, which was usually the hours anyway. */
+function timeLine(b) {
+  if (b.start && b.end) return ampm(b.start) + " \u2013 " + ampm(b.end);
+  if (b.start) return "from " + ampm(b.start);
+  return b.block || "";
+}
+function ampm(t, withMinutes) {
+  const n = minsOf(t);
+  if (n == null) return "";
+  let h = Math.floor(n/60);
+  const mi = n % 60, tag = h < 12 ? "AM" : "PM";
+  h = h % 12 || 12;
+  return h + ((mi || withMinutes) ? ":" + String(mi).padStart(2,"0") : "") +
+         " " + tag;
+}
+
+/* "10 - 16", "08:00-12:00", "1:30 - 3pm" -> ["10:00","16:00"]. Anything
+   that is not a pair of times, such as "Testable Skills" or "AM", gives
+   null and is left alone. */
+function rangeOf(txt) {
+  const m = /^\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|\u2013|\u2014|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*$/i
+            .exec(String(txt || ""));
+  if (!m) return null;
+  const at = (h, mi, ap) => {
+    h = +h; mi = mi ? +mi : 0;
+    if (ap) {
+      ap = ap.toLowerCase();
+      if (ap === "pm" && h < 12) h += 12;
+      if (ap === "am" && h === 12) h = 0;
+    }
+    if (h > 23 || mi > 59) return null;
+    return String(h).padStart(2,"0") + ":" + String(mi).padStart(2,"0");
+  };
+  // "1 - 3pm": the pm on the end applies to both halves
+  const a = at(m[1], m[2], m[3] || (m[6] && +m[1] < +m[4] ? m[6] : null));
+  const z = at(m[4], m[5], m[6]);
+  return (a && z && a !== z) ? [a, z] : null;
+}
 function usedValues(field, extra) {
   const seen = new Map();
   for (const bk of bookings) {
@@ -1996,24 +2102,36 @@ function editForm(b) {
         "<div><label>&nbsp;</label><div id='e_count' class='empty' " +
           "style='padding-top:9px'></div></div>" +
       "</div>") +
-    // Course, block and instructor are picked from what has been scheduled
-    // before, so "Fundamentals Non-Testable Skills" is one click rather than
-    // thirty characters that drift in spelling. Typing a new one still works.
+    // Course and instructor are picked from what has been scheduled before,
+    // so "Fundamentals Non-Testable Skills" is one click rather than thirty
+    // characters that drift in spelling. Typing a new one still works.
     "<div class='two'>" +
       "<div><label>Course / group</label><input id='e_course' list='dl_course' " +
         "autocomplete='off' value='" + esc(b ? (b.course||"") : "") + "'>" +
         dl("dl_course", usedValues("course")) + "</div>" +
-      "<div><label>Block</label><input id='e_block' list='dl_block' " +
-        "autocomplete='off' placeholder='AM, 13:00-16:00' value='" +
-        esc(b ? (b.block||"") : "") + "'>" +
-        dl("dl_block", usedValues("block", BLOCK_HINTS)) + "</div>" +
-    "</div>" +
-    "<div class='two'>" +
       "<div><label>Instructor</label><input id='e_inst' list='dl_inst' " +
         "autocomplete='off' value='" + esc(b ? (b.instructor||"") : "") + "'>" +
         dl("dl_inst", usedValues("instructor")) + "</div>" +
+    "</div>" +
+    // The hours, picked rather than typed, on a row of their own so both
+    // ends sit on one line. Leave them alone and the booking still holds
+    // the room for the day, which is how this board has always worked.
+    "<div class='runblock'><label>Runs</label>" +
+      "<div id='runRow'>" +
+        runPicker("s") +
+        "<span class='runto'>to</span>" +
+        runPicker("e") +
+        "<button type='button' id='e_runclear'>Clear</button>" +
+        "<span id='runHint'></span>" +
+        // What is actually stored, and what every other page reads: plain
+        // 24-hour, kept in step with the three boxes above it.
+        "<input type='hidden' id='e_start'><input type='hidden' id='e_end'>" +
+      "</div>" +
+    "</div>" +
+    "<div class='two'>" +
       "<div><label>Group size</label><input id='e_group' type='number' value='" +
         (b && b.groupSize ? b.groupSize : "") + "'></div>" +
+      "<div></div>" +
     "</div>" +
     // The rest is real but rarely touched, so it folds away. Opened already
     // when the booking being edited has something in it, so nothing is
@@ -2036,15 +2154,6 @@ function editForm(b) {
     "</div>" +
     "<div id='stationBlock'></div>" +
     "<div id='itemBlock'></div>" +
-    // Times. Optional: a booking with none still holds the room for the
-    // day, which is how this board has always worked. Filled in, they are
-    // what the Today page reads to say what is running right now.
-    "<div class='two'>" +
-      "<div><label>Starts</label><input id='e_start' type='time' value='" +
-        esc(b ? (b.start||"") : "") + "'></div>" +
-      "<div><label>Ends</label><input id='e_end' type='time' value='" +
-        esc(b ? (b.end||"") : "") + "'></div>" +
-    "</div>" +
     "<div class='two'>" +
       "<div><label>Color</label><select id='e_color'>" + opts + "</select></div>" +
       "<div><label>Status</label><select id='e_status'>" +
@@ -2360,9 +2469,22 @@ function editForm(b) {
       return seriesFamilyLocal(bk);
     }
   }
+  /* An event made across four days and two rooms is one thing in the
+     person's head, so editing it changes all of it by default. Narrowing
+     to a single square is still one click away, and both the note and the
+     Save button say how many bookings are about to be written. */
+  function widestScope() {
+    if (!b) return "one";
+    const day = dayFamily(b), ser = seriesFamilyLocal(b);
+    if (ser.length > day.length) return "series";
+    if (day.length > 1) return "day";
+    return "one";
+  }
+  let scopeChoice = null;          // null until the person picks one
   const scopeNow = () => {
     const el = document.querySelector("#scopePick input:checked");
-    return el ? el.value : "one";
+    if (el) return el.value;
+    return scopeChoice || widestScope();
   };
   /* What the chosen scope covers, for the note and the button. Counted
      from what is on screen; the series may reach further, which the note
@@ -2382,12 +2504,13 @@ function editForm(b) {
       opts.push(["day", "This day \u00b7 " + day.length + " rooms"]);
     if (ser.length > day.length)
       opts.push(["series", "The whole run \u00b7 " + ser.length + " bookings"]);
-    const cur = scopeNow();
+    const cur = scopeChoice || widestScope();
     host.innerHTML = opts.map(o =>
       "<label class='" + (o[0] === cur ? "on" : "") + "'>" +
       "<input type='radio' name='escope' value='" + o[0] + "'" +
       (o[0] === cur ? " checked" : "") + "> " + o[1] + "</label>").join("");
     host.querySelectorAll("input").forEach(i => i.onchange = () => {
+      scopeChoice = i.value;
       host.querySelectorAll("label").forEach(l =>
         l.classList.toggle("on", l.querySelector("input").checked));
       noteScope();
@@ -2401,7 +2524,7 @@ function editForm(b) {
     const dates = [...new Set(set.map(x => x.date))].sort();
     const saveBtn = document.getElementById("e_save");
     if (which === "one") {
-      el.textContent = roomLabel(b.roomId) + " on " + prettyDay(b.date) +
+      el.textContent = "Just " + roomLabel(b.roomId) + " on " + prettyDay(b.date) +
         ". Nothing else changes.";
     } else {
       const roomsIn = [...new Set(set.map(x => x.roomId))].map(roomLabel);
@@ -2427,8 +2550,95 @@ function editForm(b) {
            x.toLocaleDateString([], { month:"numeric", day:"numeric" });
   };
 
-  drawScope();
+  /* ---- the hours ----------------------------------------------------
+     The second list only offers times after the first, so an end before a
+     start is not something anyone has to notice and fix. */
+  /* Hour, then minutes, then AM or PM - the order people say a time in.
+     Three short lists beat one long one: picking 4 from twelve rows is a
+     glance, picking 16:00 from sixty-five is a scroll. */
+  function runPicker(side) {
+    const hrs = ["<option value=''>\u2014</option>"];
+    for (let h = 1; h <= 12; h++) hrs.push("<option value='" + h + "'>" + h + "</option>");
+    const mins = ["00","15","30","45"]
+      .map(m => "<option value='" + m + "'>" + m + "</option>");
+    return "<span class='runpick'>" +
+      "<select id='" + side + "_h' aria-label='Hour'>" + hrs.join("") + "</select>" +
+      "<b>:</b>" +
+      "<select id='" + side + "_m' aria-label='Minutes'>" + mins.join("") + "</select>" +
+      "<select id='" + side + "_p' aria-label='Morning or afternoon'>" +
+        "<option value='AM'>AM</option><option value='PM'>PM</option></select>" +
+      "</span>";
+  }
+  const g = id => document.getElementById(id);
+  const touched = { s:false, e:false };     // has the person set AM/PM themselves
 
+  // the three boxes of one side -> "16:30", or "" when no hour is picked
+  function readSide(side) {
+    const h = g(side + "_h").value;
+    if (!h) return "";
+    let hr = +h;
+    if (g(side + "_p").value === "PM" && hr < 12) hr += 12;
+    if (g(side + "_p").value === "AM" && hr === 12) hr = 0;
+    return String(hr).padStart(2,"0") + ":" + g(side + "_m").value;
+  }
+  function showSide(side, t) {
+    const n = minsOf(t);
+    if (n == null) {
+      g(side + "_h").value = ""; g(side + "_m").value = "00";
+      g(side + "_p").value = side === "e" ? "PM" : "AM";
+      return;
+    }
+    const h = Math.floor(n/60);
+    g(side + "_h").value = String(h % 12 || 12);
+    g(side + "_m").value = String(n % 60).padStart(2,"0");
+    g(side + "_p").value = h < 12 ? "AM" : "PM";
+  }
+  function drawRun(startVal, endVal) {
+    showSide("s", startVal); showSide("e", endVal);
+    touched.s = touched.e = false;
+    syncRun();
+  }
+  /* A lab day runs from the morning into the afternoon, so an hour of 7
+     to 11 is almost always AM and 12 to 6 almost always PM. Guess that
+     until the person says otherwise - and they can see the guess and
+     change it, which is the whole point of showing AM and PM. */
+  function guessHalf(side) {
+    if (touched[side]) return;
+    const h = +g(side + "_h").value;
+    if (!h) return;
+    g(side + "_p").value = (h >= 7 && h <= 11) ? "AM" : "PM";
+  }
+  function syncRun() {
+    const a = readSide("s"), z = readSide("e");
+    g("e_start").value = a; g("e_end").value = z;
+    const hint = g("runHint");
+    if (hint) {
+      hint.textContent = (a && z && minsOf(z) <= minsOf(a))
+          ? "ends before it starts"
+        : (a && z) ? ""
+        : (a || z) ? "pick both, or clear"
+        : "all day";
+      hint.className = (a && z && minsOf(z) <= minsOf(a)) ? "warn" : "";
+    }
+  }
+  function runChanged(side, isHalf) {
+    if (isHalf) touched[side] = true; else guessHalf(side);
+    syncRun();
+  }
+
+  drawScope();
+  {
+    const fromBlock = b ? rangeOf(b.block) : null;
+    const s0 = b ? (b.start || (fromBlock ? fromBlock[0] : "")) : "";
+    const e0 = b ? (b.end   || (fromBlock ? fromBlock[1] : "")) : "";
+    drawRun(s0, e0);
+    ["s","e"].forEach(side => {
+      g(side + "_h").onchange = () => runChanged(side, false);
+      g(side + "_m").onchange = () => runChanged(side, false);
+      g(side + "_p").onchange = () => runChanged(side, true);
+    });
+    g("e_runclear").onclick = () => drawRun("", "");
+  }
   // ---- days ----
   const dayHost = document.getElementById("dayPick");
   const chosenDays = () => dayHost
@@ -2502,7 +2712,12 @@ function editForm(b) {
     const data = {
       date: openCell.date, roomId: openCell.roomId,
       course: v("e_course"), icon: v("e_icon"),
-      block: v("e_block"), instructor: v("e_inst"),
+      // The block field is gone from this form. Whatever an older booking
+      // already carries there is kept as it is rather than blanked, so a
+      // label like "Testable Skills" survives an edit made years after
+      // the box it was typed into stopped existing.
+      block: b ? (b.block || "") : "",
+      instructor: v("e_inst"),
       start: v("e_start"), end: v("e_end"),
       contact: v("e_contact"), setup: v("e_setup"),
       link: safeUrl(v("e_link")),
@@ -2538,13 +2753,10 @@ function editForm(b) {
       const targets = which === "one" ? [b]
                     : which === "day" ? dayFamily(b)
                     : await seriesFamily(b);
-      if (which === "series" && targets.length > 1) {
-        const days = [...new Set(targets.map(x => x.date))].sort();
-        if (!confirm("Change all " + targets.length + " bookings?\n\n" +
-              days.map(prettyDay).join(", ") +
-              "\n\nCancel to change only this one."))
-          return;
-      }
+      // No prompt here. The button says "Save 8 bookings" and the line
+      // above the form lists the dates, which is the same question asked
+      // once instead of twice. Delete still asks, because it cannot be
+      // undone.
 
       // Rooms are only re-picked for the day you are looking at: ticking a
       // room while changing a whole run would have to invent that room's
