@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sim Lab - Week at a Glance</title>
-<meta name="build" content="2026-12-08-justtimes">
+<meta name="build" content="2026-12-08-copyday">
 <style>
   :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
           --fg:#fff; --muted:#8fb3cc; --today:#17334d; --note:#ffd9a0;
@@ -287,6 +287,26 @@
     cursor:pointer; font-family:inherit; }
   #runRow #e_runclear:hover { color:var(--fg); border-color:var(--muted); }
   #runHint { font-size:13px; }
+  .entryact:empty { display:none; }
+  .entryact .panel { margin-top:10px; border-top:1px solid var(--line);
+                     padding-top:10px; }
+  .plabel { font-size:13px; font-weight:700; color:var(--fg);
+            margin-bottom:8px; }
+  .pdays { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+  .pday { display:flex; flex-direction:column; align-items:center; gap:1px;
+          background:transparent; border:1px solid var(--line); color:var(--fg);
+          border-radius:8px; padding:7px 12px; font-size:13.5px;
+          font-weight:600; cursor:pointer; font-family:inherit; min-width:58px; }
+  .pday small { font-size:11px; color:var(--muted); font-weight:400; }
+  .pday:hover:not([disabled]) { border-color:var(--muted); }
+  .pday.on { background:#1f3864; border-color:#4f9ad6; }
+  .pday.has { opacity:.45; cursor:default; }
+  .pday.has::after { content:"\2713"; font-size:11px; color:var(--ok,#8fe0a0); }
+  .pnote { font-size:12.5px; color:var(--muted); margin-bottom:9px;
+           line-height:1.45; }
+  .prow { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
+  .pcount { font-size:12.5px; color:var(--muted); }
+  .btn.small.danger { border-color:#8a3b3b; }
   #scopePick label { display:inline-flex; align-items:center; gap:6px; margin:0;
     border:1px solid var(--line); border-radius:7px; padding:7px 12px;
     font-size:14px; cursor:pointer; }
@@ -1500,8 +1520,13 @@ function entryHtml(b, showRoom) {
   const linkRow = link
     ? "<p class='blink'><a href='" + esc(link) + "' target='_blank' " +
       "rel='noopener noreferrer'>Open link \u2197</a></p>" : "";
+  // Edit, copy and delete all live on the card. Copying a booking onto
+  // other days is the commonest thing anyone wants after making one, and
+  // it had no button at all.
   const editBtn = user
-    ? "<button class='btn ghost small edit-one' data-id='" + b.id + "'>Edit</button>"
+    ? "<button class='btn ghost small edit-one' data-id='" + b.id + "'>Edit</button>" +
+      "<button class='btn ghost small copy-one' data-id='" + b.id + "'>Copy to\u2026</button>" +
+      "<button class='btn ghost small del-one' data-id='" + b.id + "'>Delete</button>"
     : "";
   return "<div class='entry' style='border-left-color:" +
          (colors[b.color]||colors.grey||"#7a8794") + "'>" +
@@ -1511,7 +1536,8 @@ function entryHtml(b, showRoom) {
          "</h3>" + editBtn + "</div>" +
          "<div class='when'>" + (timeLine(b) || "Time not set") +
          "</div>" + (rows ? "<dl class='kv'>" + rows + "</dl>" : "") +
-         linkRow + ck + stn + itm + "</div>";
+         linkRow + ck + stn + itm +
+         "<div class='entryact' id='ea_" + b.id + "'></div></div>";
 }
 
 function openPopup(title, key, bodyHtml) {
@@ -1929,6 +1955,127 @@ function wireActions() {
   body.querySelectorAll(".edit-one").forEach(b => {
     b.onclick = () => editForm(bookings.find(x => x.id === b.dataset.id));
   });
+  body.querySelectorAll(".copy-one").forEach(b => {
+    b.onclick = () => copyPanel(b.dataset.id);
+  });
+  body.querySelectorAll(".del-one").forEach(b => {
+    b.onclick = () => delPanel(b.dataset.id);
+  });
+}
+
+/* Copy and delete both open a small panel inside the card rather than a
+   prompt. A prompt can only ask yes or no, and both of these need to ask
+   "which", with the answer visible before it happens. */
+function closePanels() {
+  document.querySelectorAll(".entryact").forEach(p => p.innerHTML = "");
+}
+
+function copyPanel(id) {
+  const b = bookings.find(x => x.id === id);
+  const host = document.getElementById("ea_" + id);
+  if (!b || !host) return;
+  if (host.dataset.open === "copy") { closePanels(); return; }
+  closePanels();
+  host.dataset.open = "copy";
+  const mates = dayMates(b);
+  const mon = mondayOf(new Date(b.date + "T00:00:00"));
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const dt = iso(addDays(mon, i));
+    const here = bookings.some(x => x.date === dt && sameBooking(x, b));
+    days.push({ dt, here,
+      name: addDays(mon, i).toLocaleDateString([], { weekday:"short" }),
+      num: addDays(mon, i).toLocaleDateString([], { month:"numeric", day:"numeric" }) });
+  }
+  host.innerHTML =
+    "<div class='panel'><div class='plabel'>Copy " + esc(b.course || "this booking") +
+      " to which days?</div>" +
+    "<div class='pdays'>" + days.map(d =>
+      "<button type='button' class='pday" + (d.here ? " has" : "") + "'" +
+      (d.here ? " disabled" : "") + " data-d='" + d.dt + "'>" +
+      d.name + "<small>" + d.num + "</small></button>").join("") + "</div>" +
+    "<div class='pnote'>" +
+      (mates.length > 1
+        ? "Goes into all " + mates.length + " rooms, same as this day."
+        : "Goes into " + esc(roomLabel(b.roomId)) + ".") +
+      " Days it already runs on are ticked and cannot be picked twice.</div>" +
+    "<div class='prow'><button class='btn small' id='cp_go'>Copy</button>" +
+      "<button class='btn ghost small' id='cp_x'>Cancel</button>" +
+      "<span class='pcount' id='cp_n'></span></div></div>";
+
+  const picked = new Set();
+  const count = () => {
+    document.getElementById("cp_n").textContent = picked.size
+      ? picked.size * mates.length + " new bookings" : "pick a day";
+  };
+  count();
+  host.querySelectorAll(".pday:not([disabled])").forEach(btn => btn.onclick = () => {
+    const d = btn.dataset.d;
+    if (picked.has(d)) picked.delete(d); else picked.add(d);
+    btn.classList.toggle("on", picked.has(d));
+    count();
+  });
+  document.getElementById("cp_x").onclick = () => closePanels();
+  document.getElementById("cp_go").onclick = async () => {
+    if (!picked.size) return;
+    const go = document.getElementById("cp_go");
+    go.disabled = true; go.textContent = "Copying\u2026";
+    // One series id over the original and every copy, so changing the time
+    // later can reach all of them at once instead of day by day.
+    const sid = b.seriesId || runMates(b)[0]?.seriesId || "s" + Date.now().toString(36);
+    try {
+      for (const m of mates)
+        if (!m.seriesId) await updateDoc(doc(db,"bookings",m.id), { seriesId: sid });
+      for (const dt of picked) {
+        const gid = mates.length > 1
+          ? "g" + Date.now().toString(36) + Math.random().toString(36).slice(2,5) : null;
+        for (const m of mates) {
+          const copy = Object.assign({}, m);
+          delete copy.id;
+          copy.date = dt; copy.groupId = gid; copy.seriesId = sid;
+          copy.updatedBy = (user && user.email) || ""; copy.updatedAt = serverTimestamp();
+          await addDoc(collection(db,"bookings"), copy);
+        }
+      }
+    } catch (e) {
+      alert("Could not copy: " + e.message);
+    }
+    closePanels();
+    openRoom(openCell.date, openCell.roomId);
+  };
+}
+
+function delPanel(id) {
+  const b = bookings.find(x => x.id === id);
+  const host = document.getElementById("ea_" + id);
+  if (!b || !host) return;
+  if (host.dataset.open === "del") { closePanels(); return; }
+  closePanels();
+  host.dataset.open = "del";
+  const day = dayMates(b), run = runMates(b);
+  const opts = [["one", "Just this one"]];
+  if (day.length > 1) opts.push(["day", "This day \u00b7 " + day.length + " rooms"]);
+  if (run.length > day.length)
+    opts.push(["run", "The whole run \u00b7 " + run.length + " bookings"]);
+  host.innerHTML =
+    "<div class='panel'><div class='plabel'>Delete what?</div>" +
+    "<div class='prow'>" + opts.map(o =>
+      "<button class='btn small danger' data-w='" + o[0] + "'>" + o[1] + "</button>").join("") +
+      "<button class='btn ghost small' id='dl_x'>Cancel</button></div></div>";
+  document.getElementById("dl_x").onclick = () => closePanels();
+  host.querySelectorAll("[data-w]").forEach(btn => btn.onclick = async () => {
+    const w = btn.dataset.w;
+    const targets = w === "one" ? [b] : w === "day" ? day : run;
+    host.querySelectorAll("button").forEach(x => x.disabled = true);
+    btn.textContent = "Deleting\u2026";
+    try {
+      for (const t of targets) await deleteDoc(doc(db,"bookings",t.id));
+    } catch (e) {
+      alert("Could not delete: " + e.message);
+    }
+    closePanels();
+    openRoom(openCell.date, openCell.roomId);
+  });
 }
 
 function signInForm(then) {
@@ -1980,6 +2127,28 @@ const minsOf = t => {
 /* The second line of a chip. Real hours when the booking has them; for
    anything booked before the hours existed, whatever was written in the
    old block field, which was usually the hours anyway. */
+/* The hours a booking really runs. One saved before the Runs boxes
+   existed keeps its hours in the old block text, so read that when there
+   is nothing better - otherwise converting Tuesday would stop it matching
+   Wednesday, and they would cease to be one event. */
+function effRange(b) {
+  if (b.start && b.end) return [b.start, b.end];
+  return rangeOf(b.block) || ["", ""];
+}
+function sameBooking(x, y) {
+  const a = effRange(x), z = effRange(y);
+  return (x.course||"") === (y.course||"") &&
+         (x.instructor||"") === (y.instructor||"") &&
+         a[0] === z[0] && a[1] === z[1];
+}
+// the rooms one event covers on one day, and every day it runs on
+const dayMates = b => b.groupId
+  ? bookings.filter(x => x.groupId === b.groupId)
+  : bookings.filter(x => x.date === b.date && sameBooking(x, b));
+const runMates = b => b.seriesId
+  ? bookings.filter(x => x.seriesId === b.seriesId)
+  : bookings.filter(x => sameBooking(x, b));
+
 function timeLine(b) {
   if (b.start && b.end) return ampm(b.start) + " \u2013 " + ampm(b.end);
   if (b.start) return "from " + ampm(b.start);
@@ -2440,23 +2609,12 @@ function editForm(b) {
      person would call "the same event" - same course, block, instructor
      and times - among the weeks currently loaded. That is a guess, so the
      count and the dates are always shown before anything is written. */
-  const sameEvent = (x, y) =>
-    (x.course||"") === (y.course||"") && (x.block||"") === (y.block||"") &&
-    (x.instructor||"") === (y.instructor||"") &&
-    (x.start||"") === (y.start||"") && (x.end||"") === (y.end||"");
-
-  function dayFamily(bk) {
-    if (!bk) return [];
-    return bk.groupId ? bookings.filter(x => x.groupId === bk.groupId)
-         : bookings.filter(x => x.date === bk.date && sameEvent(x, bk));
-  }
+  // Shared with the card's Copy and Delete, so all three agree on what
+  // counts as one event.
+  const dayFamily = bk => bk ? dayMates(bk) : [];
   // Local only. The whole series may run past the weeks on screen, so the
   // real list is fetched from the database when the change is saved.
-  function seriesFamilyLocal(bk) {
-    if (!bk) return [];
-    return bk.seriesId ? bookings.filter(x => x.seriesId === bk.seriesId)
-         : bookings.filter(x => sameEvent(x, bk));
-  }
+  const seriesFamilyLocal = bk => bk ? runMates(bk) : [];
   async function seriesFamily(bk) {
     if (!bk) return [];
     if (!bk.seriesId) return seriesFamilyLocal(bk);
