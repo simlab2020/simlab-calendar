@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Sim Lab - Week at a Glance</title>
-<meta name="build" content="2026-12-07-steady">
+<meta name="build" content="2026-12-07-scope">
 <style>
   :root { color-scheme:dark; --bg:#0d1b2a; --panel:#152c42; --line:#2c4257;
           --fg:#fff; --muted:#8fb3cc; --today:#17334d; --note:#ffd9a0;
@@ -258,7 +258,15 @@
   .f input::placeholder { color:#7a8794; }
   .f select { appearance:auto; }
   .f .two { display:grid; grid-template-columns:1fr 1fr; gap:0 10px; }
-  #roomPick, #dayPick { display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+  #roomPick, #dayPick, #scopePick { display:flex; flex-wrap:wrap; gap:6px;
+                                     margin-top:4px; }
+  #scopePick label { display:inline-flex; align-items:center; gap:6px; margin:0;
+    border:1px solid var(--line); border-radius:7px; padding:7px 12px;
+    font-size:14px; cursor:pointer; }
+  #scopePick label.on { background:#1f3864; border-color:#4f9ad6; }
+  #scopePick input { width:auto; }
+  #scopeNote { font-size:13px; color:var(--muted); margin-top:6px;
+               line-height:1.45; }
   #dayPick label { display:inline-flex; align-items:center; gap:5px; margin:0;
                    border:1px solid var(--line); border-radius:6px;
                    padding:7px 10px; font-size:14px; color:var(--fg);
@@ -401,7 +409,7 @@
        apart, both called Today, doing different things, is a trap. -->
   <div id="nav">
     <button id="prevWk" title="The week before">&#8249;</button>
-    <button id="todayWk" title="Back to the current week">Return To This week</button>
+    <button id="todayWk" title="Back to the current week">This week</button>
     <button id="nextWk" title="The week after">&#8250;</button>
   </div>
   <div id="right">
@@ -462,7 +470,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
          memoryLocalCache, collection, doc, query, where, orderBy, limit,
-         onSnapshot, addDoc, updateDoc, deleteDoc, setDoc, serverTimestamp }
+         onSnapshot, getDocs, addDoc, updateDoc, deleteDoc, setDoc,
+         serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -1383,6 +1392,8 @@ function entryHtml(b, showRoom) {
   let rows = "";
   const add = (k,v) => { if (v) rows += "<dt>" + k + "</dt><dd>" + esc(v) + "</dd>"; };
   if (showRoom) add("Room", roomLabel(b.roomId));
+  if (b.start || b.end)
+    add("Time", (b.start || "?") + " \u2013 " + (b.end || "?"));
   add("Instructor", b.instructor);
   if (b.groupSize) {
     rows += "<dt>Group</dt><dd>" + b.groupSize +
@@ -1926,7 +1937,15 @@ function editForm(b) {
   const opts = Object.keys(colors).map(n =>
     "<option value='" + n + "'" +
     (b && b.color === n ? " selected" : "") + ">" + n + "</option>").join("");
-  const picked = b ? [b.roomId] : [openCell.roomId];
+  /* Every room this event already covers on this day, not just the square
+     that was clicked. Ticking one room while the event sits in three meant
+     the other two counted as unticked, so saving asked to remove them -
+     every time, on an edit that had nothing to do with rooms. */
+  const picked = b
+    ? [...new Set(b.groupId
+        ? bookings.filter(x => x.groupId === b.groupId).map(x => x.roomId)
+        : [b.roomId])]
+    : [openCell.roomId];
 
   // The seven days of the week the clicked cell belongs to.
   const weekMon = mondayOf(new Date(openCell.date + "T00:00:00"));
@@ -1955,9 +1974,12 @@ function editForm(b) {
       "<button class='btn ghost small qp' data-g='*'>All</button>" +
       "<button class='btn ghost small qp' data-g='-'>None</button>" +
     "</div>" +
-    (b && b.groupId
-      ? "<label style='margin-top:10px'><input type='checkbox' id='e_all'> " +
-        "Apply changes to every room in this event</label>" : "") +
+    // Editing one booking of an event that covers several rooms or runs
+    // over several days used to change only the booking you opened, and
+    // the one checkbox that widened it was easy to miss. The scope is now
+    // a choice you have to look at, with the count of what it will touch.
+    (b ? "<label style='margin-top:10px'>Apply this change to</label>" +
+         "<div id='scopePick'></div><div id='scopeNote'></div>" : "") +
     // Days: only when creating. Moving an existing booking onto several days
     // is ambiguous, so editing stays on the day it is already on.
     (b ? "" :
@@ -2014,6 +2036,15 @@ function editForm(b) {
     "</div>" +
     "<div id='stationBlock'></div>" +
     "<div id='itemBlock'></div>" +
+    // Times. Optional: a booking with none still holds the room for the
+    // day, which is how this board has always worked. Filled in, they are
+    // what the Today page reads to say what is running right now.
+    "<div class='two'>" +
+      "<div><label>Starts</label><input id='e_start' type='time' value='" +
+        esc(b ? (b.start||"") : "") + "'></div>" +
+      "<div><label>Ends</label><input id='e_end' type='time' value='" +
+        esc(b ? (b.end||"") : "") + "'></div>" +
+    "</div>" +
     "<div class='two'>" +
       "<div><label>Color</label><select id='e_color'>" + opts + "</select></div>" +
       "<div><label>Status</label><select id='e_status'>" +
@@ -2292,6 +2323,112 @@ function editForm(b) {
     if (nw) nw.onclick = () => quickAddItem(drawItems);
   }
 
+  /* ---- who else is part of this ------------------------------------
+     Two kinds of family. groupId ties the rooms of one day together.
+     seriesId ties everything made in a single save: every day, every
+     room, every repeated week. Bookings made before seriesId existed have
+     neither, so for those the series is worked out by matching what the
+     person would call "the same event" - same course, block, instructor
+     and times - among the weeks currently loaded. That is a guess, so the
+     count and the dates are always shown before anything is written. */
+  const sameEvent = (x, y) =>
+    (x.course||"") === (y.course||"") && (x.block||"") === (y.block||"") &&
+    (x.instructor||"") === (y.instructor||"") &&
+    (x.start||"") === (y.start||"") && (x.end||"") === (y.end||"");
+
+  function dayFamily(bk) {
+    if (!bk) return [];
+    return bk.groupId ? bookings.filter(x => x.groupId === bk.groupId)
+         : bookings.filter(x => x.date === bk.date && sameEvent(x, bk));
+  }
+  // Local only. The whole series may run past the weeks on screen, so the
+  // real list is fetched from the database when the change is saved.
+  function seriesFamilyLocal(bk) {
+    if (!bk) return [];
+    return bk.seriesId ? bookings.filter(x => x.seriesId === bk.seriesId)
+         : bookings.filter(x => sameEvent(x, bk));
+  }
+  async function seriesFamily(bk) {
+    if (!bk) return [];
+    if (!bk.seriesId) return seriesFamilyLocal(bk);
+    try {
+      const snap = await getDocs(query(collection(db,"bookings"),
+                     where("seriesId","==",bk.seriesId)));
+      return snap.docs.map(d => ({ id:d.id, ...d.data() }));
+    } catch (e) {
+      console.error("series lookup:", e);
+      return seriesFamilyLocal(bk);
+    }
+  }
+  const scopeNow = () => {
+    const el = document.querySelector("#scopePick input:checked");
+    return el ? el.value : "one";
+  };
+  /* What the chosen scope covers, for the note and the button. Counted
+     from what is on screen; the series may reach further, which the note
+     says in as many words. */
+  function scopeSet(which) {
+    if (!b) return [];
+    if (which === "day") return dayFamily(b);
+    if (which === "series") return seriesFamilyLocal(b);
+    return [b];
+  }
+  function drawScope() {
+    const host = document.getElementById("scopePick");
+    if (!host || !b) return;
+    const day = dayFamily(b), ser = seriesFamilyLocal(b);
+    const opts = [["one", "Only this one"]];
+    if (day.length > 1)
+      opts.push(["day", "This day \u00b7 " + day.length + " rooms"]);
+    if (ser.length > day.length)
+      opts.push(["series", "The whole run \u00b7 " + ser.length + " bookings"]);
+    const cur = scopeNow();
+    host.innerHTML = opts.map(o =>
+      "<label class='" + (o[0] === cur ? "on" : "") + "'>" +
+      "<input type='radio' name='escope' value='" + o[0] + "'" +
+      (o[0] === cur ? " checked" : "") + "> " + o[1] + "</label>").join("");
+    host.querySelectorAll("input").forEach(i => i.onchange = () => {
+      host.querySelectorAll("label").forEach(l =>
+        l.classList.toggle("on", l.querySelector("input").checked));
+      noteScope();
+    });
+    noteScope();
+  }
+  function noteScope() {
+    const el = document.getElementById("scopeNote");
+    if (!el || !b) return;
+    const which = scopeNow(), set = scopeSet(which);
+    const dates = [...new Set(set.map(x => x.date))].sort();
+    const saveBtn = document.getElementById("e_save");
+    if (which === "one") {
+      el.textContent = roomLabel(b.roomId) + " on " + prettyDay(b.date) +
+        ". Nothing else changes.";
+    } else {
+      const roomsIn = [...new Set(set.map(x => x.roomId))].map(roomLabel);
+      el.textContent = set.length + " bookings \u2014 " +
+        dates.map(prettyDay).join(", ") + " \u00b7 " + roomsIn.join(", ") +
+        (which === "series"
+          ? (b.seriesId
+             ? ". Dates outside the weeks on screen are included too."
+             : ". Matched on course, times and instructor, within the weeks on screen.")
+            + " Room ticks are left alone \u2014 to add or drop a room, change this day."
+          : ".");
+    }
+    if (saveBtn) saveBtn.textContent = which === "one" || set.length < 2
+      ? "Save" : "Save " + set.length + " bookings";
+  }
+  // Built by hand rather than with one toLocaleDateString call, which puts
+  // a comma after the weekday: a list of those reads as twice as many days
+  // as it holds.
+  const prettyDay = d => {
+    const x = new Date(d + "T00:00:00");
+    if (isNaN(x)) return d;
+    return x.toLocaleDateString([], { weekday:"short" }) + " " +
+           x.toLocaleDateString([], { month:"numeric", day:"numeric" });
+  };
+
+  drawScope();
+
   // ---- days ----
   const dayHost = document.getElementById("dayPick");
   const chosenDays = () => dayHost
@@ -2366,6 +2503,7 @@ function editForm(b) {
       date: openCell.date, roomId: openCell.roomId,
       course: v("e_course"), icon: v("e_icon"),
       block: v("e_block"), instructor: v("e_inst"),
+      start: v("e_start"), end: v("e_end"),
       contact: v("e_contact"), setup: v("e_setup"),
       link: safeUrl(v("e_link")),
       groupSize: parseInt(v("e_group"),10) || 0,
@@ -2392,41 +2530,53 @@ function editForm(b) {
     const gid = (b && b.groupId) || (chosen.length > 1
                   ? "g" + Date.now().toString(36) : null);
 
-    const applyAll = document.getElementById("e_all");
-    const spread = applyAll && applyAll.checked;
-
     if (b) {
-      // Every room this event already covers. The booking being edited keeps
-      // its OWN room -- it must never be moved to whichever room happens to
-      // sit first in the list.
-      const sibs = b.groupId
-        ? bookings.filter(x => x.groupId === b.groupId)
-        : [b];
-      const covered = sibs.map(x => x.roomId);
-      const dropped = sibs.filter(x => !chosen.includes(x.roomId));
-
-      if (dropped.length && !confirm(
-            "Remove this from " + dropped.map(x => roomLabel(x.roomId)).join(", ") +
-            "? Those rooms were unticked.")) return;
-
-      for (const sib of dropped) await deleteDoc(doc(db,"bookings",sib.id));
-
-      for (const sib of sibs) {
-        if (!chosen.includes(sib.roomId)) continue;
-        const self = sib.id === b.id;
-        await updateDoc(doc(db,"bookings",sib.id), (self || spread)
-          ? Object.assign({}, data, {roomId: sib.roomId, groupId: gid,
-                                     stations: stationsFor(sib.roomId)})
-          : { groupId: gid });
+      const which = scopeNow();
+      // The bookings this change is for. "day" is the rooms of this date;
+      // "series" is every date the event runs on, fetched from the
+      // database so weeks that are not on screen are included too.
+      const targets = which === "one" ? [b]
+                    : which === "day" ? dayFamily(b)
+                    : await seriesFamily(b);
+      if (which === "series" && targets.length > 1) {
+        const days = [...new Set(targets.map(x => x.date))].sort();
+        if (!confirm("Change all " + targets.length + " bookings?\n\n" +
+              days.map(prettyDay).join(", ") +
+              "\n\nCancel to change only this one."))
+          return;
       }
 
-      // Rooms ticked just now that the event did not cover before.
-      for (const rid of chosen) {
-        if (covered.includes(rid)) continue;
-        await addDoc(collection(db,"bookings"),
-          Object.assign({}, data, {roomId: rid, groupId: gid,
-                                   stations: stationsFor(rid)}));
+      // Rooms are only re-picked for the day you are looking at: ticking a
+      // room while changing a whole run would have to invent that room's
+      // bookings on every other date, which is not what anybody means by
+      // ticking a box.
+      const dayS = dayFamily(b);
+      const covered = dayS.map(x => x.roomId);
+      const dropped = dayS.filter(x => !chosen.includes(x.roomId));
+      if (which !== "series") {
+        if (dropped.length && !confirm(
+              "Remove this from " + dropped.map(x => roomLabel(x.roomId)).join(", ") +
+              "? Those rooms were unticked.")) return;
+        for (const sib of dropped) await deleteDoc(doc(db,"bookings",sib.id));
       }
+
+      for (const t of targets) {
+        if (which !== "series" && !chosen.includes(t.roomId)) continue;
+        await updateDoc(doc(db,"bookings",t.id),
+          Object.assign({}, data, { roomId: t.roomId, date: t.date,
+                                    groupId: t.groupId || gid,
+                                    stations: stationsFor(t.roomId) }));
+      }
+
+      // Rooms ticked just now that this day did not cover before.
+      if (which !== "series")
+        for (const rid of chosen) {
+          if (covered.includes(rid)) continue;
+          await addDoc(collection(db,"bookings"),
+            Object.assign({}, data, {roomId: rid, date: b.date, groupId: gid,
+                                     seriesId: b.seriesId || null,
+                                     stations: stationsFor(rid)}));
+        }
     } else {
       // Every ticked day, repeated weekly, across every ticked room. Each day
       // gets its own group id: Tuesday and Thursday are two events, not one,
@@ -2436,6 +2586,11 @@ function editForm(b) {
       if (total > 8 && !confirm(
             "This creates " + total + " bookings \u2014 " + dates.length +
             " day(s) \u00d7 " + chosen.length + " room(s). Go ahead?")) return;
+      // One id across the whole save - every day, every room, every
+      // repeated week - so that changing the time later can reach all of
+      // them instead of one square at a time.
+      const sid = (dates.length > 1 || chosen.length > 1)
+                ? "s" + Date.now().toString(36) : null;
       let seq = 0;
       for (const dt of dates) {
         const dayGid = chosen.length > 1
@@ -2443,6 +2598,7 @@ function editForm(b) {
         for (const rid of chosen)
           await addDoc(collection(db,"bookings"),
             Object.assign({}, data, {date: dt, roomId: rid, groupId: dayGid,
+                                     seriesId: sid,
                                      stations: stationsFor(rid)}));
       }
     }
@@ -2453,17 +2609,23 @@ function editForm(b) {
   };
 
   const del = document.getElementById("e_del");
+  // Delete obeys the same scope as Save, so the choice already made at the
+  // top of the sheet is the one that applies. The old prompt asked the
+  // question backwards - Cancel meant delete one anyway - which is a bad
+  // way to ask about something that cannot be undone.
   if (del) del.onclick = async () => {
-    const sibs = b.groupId ? bookings.filter(x => x.groupId === b.groupId) : [b];
-    const msg = sibs.length > 1
-      ? "Delete this booking from all " + sibs.length + " rooms?\n\n" +
-        "Cancel to delete only " + roomLabel(b.roomId) + "."
-      : "Delete this booking?";
-    if (confirm(msg)) {
-      for (const sib of sibs) await deleteDoc(doc(db,"bookings",sib.id));
-    } else if (sibs.length > 1) {
-      await deleteDoc(doc(db,"bookings",b.id));
-    } else { return; }
+    const which = scopeNow();
+    const targets = which === "one" ? [b]
+                  : which === "day" ? dayFamily(b)
+                  : await seriesFamily(b);
+    const days = [...new Set(targets.map(x => x.date))].sort();
+    const msg = targets.length === 1
+      ? "Delete this booking?\n\n" + roomLabel(b.roomId) + " on " + prettyDay(b.date)
+      : "Delete " + targets.length + " bookings?\n\n" +
+        days.map(prettyDay).join(", ") + "\n\n" +
+        [...new Set(targets.map(x => x.roomId))].map(roomLabel).join(", ");
+    if (!confirm(msg)) return;
+    for (const t of targets) await deleteDoc(doc(db,"bookings",t.id));
     openRoom(openCell.date, openCell.roomId);
   };
 }
